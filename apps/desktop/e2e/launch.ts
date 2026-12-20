@@ -16,8 +16,9 @@ export interface Running {
 
 function command(): { file: string; args: string[] } {
   const packed = process.env.HOMEBASE_APP_EXECUTABLE;
-  // Electron's sandbox needs a setuid helper that isn't there when running as root, as in a container.
-  const sandbox = process.getuid?.() === 0 ? ["--no-sandbox"] : [];
+  // Electron's sandbox needs a setuid helper or user namespaces. Neither is there when running as root in a container,
+  // and recent Ubuntu, as on GitHub's runners, blocks the namespaces.
+  const sandbox = process.getuid?.() === 0 || process.env.CI ? ["--no-sandbox"] : [];
   if (packed) return { file: packed, args: sandbox };
   const electron = createRequire(join(desktop, "package.json"))("electron") as unknown as string;
   return { file: electron, args: [join(desktop, "app"), ...sandbox] };
