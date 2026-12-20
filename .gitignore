@@ -1,0 +1,11 @@
+node_modules/
+dist/
+data/
+data-test/
+test-results/
+playwright-report/
+apps/desktop/app/
+apps/desktop/release/
+.env
+*.log
+.DS_Store
