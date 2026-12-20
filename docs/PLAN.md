@@ -19,7 +19,8 @@ Homebase is a workspace for notes, pages and tables that keeps everything on you
     apps/server            the engine: Fastify, SQLite, Yjs. Also runs headless for self-hosting
     apps/web               the interface: React, TipTap
     apps/desktop           Electron main process, preload, packaging, icons
-    docs/                  self-hosting, architecture, connectors
+    docs/                  self-hosting, quick capture, Claude connector, releasing
+    scripts/               set-repository.mjs
     Dockerfile, docker-compose.yml
     .github/workflows      ci.yml, release.yml
 
@@ -27,23 +28,37 @@ Homebase is a workspace for notes, pages and tables that keeps everything on you
 
 - [x] Clean copy of the engine, without the owner's machines, backups or notes
 - [x] Plan
-- [ ] Server: config from the environment, settings file, local key sign-in, first-run state
-- [ ] Server: backup rotation, schedule, restore in place, API
-- [ ] Server: Notion import as a background job, API
-- [ ] Server: sharing on the local network, password, addresses
-- [ ] Server: headless start for self-hosting (`node apps/server/dist/serve.js`)
-- [ ] Web: welcome and import, backups, sharing with a QR code, updates, pending-save signal
-- [ ] Desktop: main process, utility process, preload, single instance, menu, clean quit
-- [ ] Desktop: updates and the restart gate
-- [ ] Desktop: icon source and generated icons
-- [ ] Packaging: electron-builder config, signing and notarisation, entitlements
-- [ ] Workflows: CI, release
-- [ ] Docker and docs/self-hosting.md
-- [ ] README
-- [ ] Verify: install, typecheck, tests, web build, Linux build launched headless
+- [x] Server: config from the environment, settings file, local key sign-in, first-run state
+- [x] Server: backup rotation, schedule, restore in place, API
+- [x] Server: Notion import as a background job, API
+- [x] Server: sharing on the local network, password, addresses, a port chosen in Settings
+- [x] Server: headless start for self-hosting (`node apps/server/dist/serve.js`), refusing the network without a password
+- [x] Web: welcome and import, backups, sharing with a QR code, updates, pending-save signal
+- [x] Desktop: main process, utility process, preload, single instance, menu, clean quit
+- [x] Desktop: updates and the restart gate
+- [x] Desktop: icon source and generated icons
+- [x] Packaging: electron-builder config, signing and notarisation, entitlements, fuses
+- [x] Workflows: CI, release
+- [x] Docker and docs/self-hosting.md
+- [x] README, quick capture, Claude connector and releasing guides
+- [x] Verify: install, typecheck, tests, web build, Linux build launched headless (see below)
+
+## Checked so far
+
+- `pnpm typecheck`, `pnpm test` (server and desktop) and the browser tests pass.
+- `pnpm test:app` opens the real window under xvfb, against both the staged app and the packed Linux build: start fresh, make a page, quit straight after typing, relaunch and find it, a second launch hands over to the first, back up and restore, turn sharing on with a password, refuse a request from outside, move the port, turn sharing off.
+- The Docker image builds and runs: it refuses to start without a password, signs in, keeps a page across a restart and reports healthy.
+
+## Not checked here
+
+- The Mac and Windows builds, signing, notarisation and the updater against a real release. They need macOS and Windows runners and the Apple secrets; the release workflow does them.
+- The Claude Desktop bridge (`mcp-remote`) and `tailscale serve` in front of the app.
 
 ## Known limits
 
 - The macOS app can't be built, signed or notarised from Linux. The release workflow does that on GitHub's macOS runners.
 - A backup or an import runs in the server process, so the server pauses while SQLite copies the database. The window stays responsive.
+- There's no importer for Notion's Export files (Markdown or HTML zip). Imports come from the Notion app's cache or a Notion token.
+- Spell check is on only on macOS. On Windows and Linux, Electron would download dictionaries from Google.
+- Windows and Linux builds aren't signed.
 - Plain `http://` on the local network has no offline support and can be read by anyone on the same Wi-Fi. Tailscale fixes both.
