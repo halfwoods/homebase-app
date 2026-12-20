@@ -45,9 +45,10 @@ Homebase is a workspace for notes, pages and tables that keeps everything on you
 
 ## Checked so far
 
-- `pnpm typecheck`, `pnpm test` (server and desktop) and the browser tests pass.
+- From a fresh clone: `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm test` (417 server tests, 12 desktop tests), `pnpm build`, and the 121 browser tests pass.
 - `pnpm test:app` opens the real window under xvfb, against both the staged app and the packed Linux build: start fresh, make a page, quit straight after typing, relaunch and find it, a second launch hands over to the first, back up and restore, turn sharing on with a password, refuse a request from outside, move the port, turn sharing off.
 - The Docker image builds and runs: it refuses to start without a password, signs in, keeps a page across a restart and reports healthy.
+- `electron-builder --linux dir` and `--linux AppImage` build, and the AppImage opens.
 
 ## Not checked here
 
