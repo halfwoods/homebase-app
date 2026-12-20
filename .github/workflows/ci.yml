@@ -30,6 +30,9 @@ jobs:
         run: xvfb-run -a pnpm test:app
       - name: Repeat the port test, for now
         run: xvfb-run -a pnpm --filter ./apps/desktop exec playwright test -g "follows a new port" --repeat-each=10
+      - name: Show the window test's results, for now
+        if: failure()
+        run: for f in apps/desktop/test-results/*/*; do echo "== $f"; grep -v dbus "$f"; done
       - name: Keep the window test's results
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
