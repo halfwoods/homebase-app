@@ -67,6 +67,8 @@ module.exports = {
     icon: "build/icons",
     files: ["!node_modules/better-sqlite3/prebuilds/{darwin,win32}*"],
     category: "Office",
+    // So the desktop links the running window to Homebase's menu entry and icon.
+    syncDesktopName: true,
     synopsis: "Your notes, pages and databases, on your own computer",
     maintainer: config.publisher,
   },
