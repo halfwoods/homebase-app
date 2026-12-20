@@ -57,7 +57,7 @@ export function createBackupService(options: BackupServiceOptions) {
     return due === null || due.getTime() <= now().getTime();
   };
 
-  const backUp = async (): Promise<BackupRun> => {
+  const backUp = async (protect: readonly string[]): Promise<BackupRun> => {
     running = true;
     const folder = options.folder();
     // Two backups asked for in the same second would otherwise share a name.
@@ -68,7 +68,7 @@ export function createBackupService(options: BackupServiceOptions) {
       // quietly put backups on the same disk as the data, so it's an error instead.
       if (!existsSync(dirname(folder))) throw new Error(`${dirname(folder)} is missing. Is the disk or synced folder connected?`);
       await options.beforeBackup?.();
-      const { path } = createBackup(dataDir, folder, BACKUP_POLICY, at);
+      const { path } = createBackup(dataDir, folder, BACKUP_POLICY, at, protect);
       const { pages, files } = verifyBackup(path);
       pruneBackupFiles(folder);
       last = { at: at.toISOString(), ok: true, message: `Backed up and checked: ${pages} pages and ${files} files` };
@@ -81,8 +81,9 @@ export function createBackupService(options: BackupServiceOptions) {
     return last;
   };
 
-  const runNow = (): Promise<BackupRun> => {
-    const run = queue.then(backUp, backUp);
+  // Protected backups survive this run's rotation, such as the one about to be restored.
+  const runNow = (protect: readonly string[] = []): Promise<BackupRun> => {
+    const run = queue.then(() => backUp(protect), () => backUp(protect));
     queue = run;
     return run;
   };

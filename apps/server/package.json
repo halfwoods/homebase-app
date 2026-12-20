@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "HOMEBASE_NO_BUILD_GUARD=1 tsx watch src/index.ts",
-    "build": "esbuild src/index.ts src/import-notion.ts src/backup-cli.ts src/password-cli.ts --bundle --platform=node --format=esm --packages=external --outdir=dist",
-    "start": "node dist/index.js",
+    "dev": "HOMEBASE_NO_BUILD_GUARD=1 tsx watch src/serve.ts",
+    "build": "node build.mjs",
+    "start": "node dist/serve.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "import:notion": "tsx src/import-notion.ts"
@@ -33,5 +33,9 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5"
+  },
+  "license": "GPL-3.0-or-later",
+  "exports": {
+    "./host": "./src/host.ts"
   }
 }

@@ -173,7 +173,7 @@ function copyAtomic(from: string, to: string): void {
 //
 // The database is captured before the files. Blobs reach disk before their rows commit,
 // so every file the snapshot refers to is guaranteed to exist when the copy starts.
-export function createBackup(dataDir: string, dest: string, keep: number | RotationPolicy = 14, now = new Date()): BackupResult {
+export function createBackup(dataDir: string, dest: string, keep: number | RotationPolicy = 14, now = new Date(), protect: readonly string[] = []): BackupResult {
   const source = join(dataDir, DB_FILE);
   if (!existsSync(source)) throw new Error(`No database at ${source}`);
   mkdirSync(dest, { recursive: true });
@@ -225,7 +225,7 @@ export function createBackup(dataDir: string, dest: string, keep: number | Rotat
     // A new database without one file beats no new database, but with a file in doubt nothing old gets thrown away.
     if (damaged.length > 0) throw new Error(`These files are damaged, so they aren't safely backed up: ${damaged.join(", ")}`);
     const old = typeof keep === "number" ? listSnapshots(dest).slice(0, -keep) : planRotation(listSnapshots(dest), keep);
-    for (const name of old) rmSync(join(dest, name), { recursive: true });
+    for (const name of old.filter((name) => !protect.includes(name))) rmSync(join(dest, name), { recursive: true });
     return { path: finalPath, pages, files: blobs.length };
   } finally {
     rmSync(scratch, { recursive: true, force: true });

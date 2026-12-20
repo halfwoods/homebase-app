@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createBackup, latestBackup, restoreBackup, verifyBackup } from "./backup.js";
+import { BACKUP_POLICY } from "./backups.js";
 import { writeReadableCopy } from "./readable.js";
 
 const USAGE = `Usage:
@@ -25,7 +26,7 @@ if (command === "create") {
     console.error(`${dirname(resolve(dest))} is missing. Is the backup disk connected?`);
     process.exit(1);
   }
-  const { path } = createBackup(resolve(dataDir), resolve(dest));
+  const { path } = createBackup(resolve(dataDir), resolve(dest), BACKUP_POLICY);
   const { pages, files } = verifyBackup(path);
   console.log(`Backup verified: ${pages} pages, ${files} files, ${path}`);
 } else if (command === "restore") {

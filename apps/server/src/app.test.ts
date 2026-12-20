@@ -293,7 +293,7 @@ describe("live sync", () => {
 
   it("exits cleanly on a stop signal with a browser connected, and keeps the last edit", async () => {
     const data = mkdtempSync(join(tmpdir(), "homebase-signal-"));
-    const server = spawn(process.execPath, ["--import", "tsx", join(import.meta.dirname, "index.ts")], {
+    const server = spawn(process.execPath, ["--import", "tsx", join(import.meta.dirname, "serve.ts")], {
       env: { ...process.env, HOMEBASE_DATA: data, PORT: "0", HOMEBASE_NO_BUILD_GUARD: "1" },
       stdio: ["ignore", "pipe", "inherit"],
     });

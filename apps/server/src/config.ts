@@ -21,7 +21,7 @@ const DEFAULT_PORT = 3100;
 function readPort(raw: string | undefined): number {
   if (raw === undefined || raw === "") return DEFAULT_PORT;
   const port = Number(raw);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ConfigError(`HOMEBASE_PORT must be a whole number from 1 to 65535, not "${raw}"`);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new ConfigError(`HOMEBASE_PORT must be a whole number from 0 to 65535, not "${raw}"`);
   return port;
 }
 
