@@ -241,10 +241,21 @@ export async function startHost(options: HostOptions) {
   // connection is cut, because Node waits for one a browser opened ahead of time, with no request on it yet, for
   // most of a minute.
   async function close(): Promise<void> {
+    const server = built.app.server;
+    const count = () => new Promise<number>((resolve) => server.getConnections((_error, n) => resolve(n)));
+    log(`[debug] close: ${bound}:${port}, ${await count()} connections`);
     const closing = built.app.close();
-    const cut = setTimeout(() => built.app.server.closeAllConnections(), CLOSE_GRACE_MS);
+    const cut = setTimeout(() => {
+      void count().then((n) => log(`[debug] close: cutting ${n} connections`));
+      built.app.server.closeAllConnections();
+      setTimeout(() => void count().then((n) => log(`[debug] close: ${n} connections left after the cut`)), 1000);
+    }, CLOSE_GRACE_MS);
     try {
       await closing;
+      log("[debug] close: closed");
+    } catch (error) {
+      log(`[debug] close failed: ${(error as Error).stack}`);
+      throw error;
     } finally {
       clearTimeout(cut);
     }
@@ -256,7 +267,14 @@ export async function startHost(options: HostOptions) {
       if (stopped) return;
       await close();
       between?.();
-      await listen();
+      log(`[debug] restart: listening again on port ${port}`);
+      try {
+        await listen();
+      } catch (error) {
+        log(`[debug] restart: listen failed: ${(error as Error).stack}`);
+        throw error;
+      }
+      log(`[debug] restart: listening on ${bound}:${port}`);
     });
   }
 
