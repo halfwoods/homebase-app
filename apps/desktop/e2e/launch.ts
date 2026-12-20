@@ -24,6 +24,9 @@ function command(): { file: string; args: string[] } {
   return { file: electron, args: [join(desktop, "app"), ...sandbox] };
 }
 
+// What every app started in this run printed, so a failing test can show it.
+export const started: (() => string)[] = [];
+
 export function start(userData: string, extra: NodeJS.ProcessEnv = {}): { child: ChildProcess; output: () => string; exited: Promise<number | null> } {
   const { file, args } = command();
   const env: NodeJS.ProcessEnv = { ...process.env, HOMEBASE_USER_DATA: userData, HOMEBASE_NO_UPDATES: "1", ...extra };
@@ -34,6 +37,7 @@ export function start(userData: string, extra: NodeJS.ProcessEnv = {}): { child:
   child.stdout?.on("data", (chunk: Buffer) => (text += chunk.toString()));
   child.stderr?.on("data", (chunk: Buffer) => (text += chunk.toString()));
   const exited = new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code)));
+  started.push(() => text);
   return { child, output: () => text, exited };
 }
 

@@ -28,5 +28,12 @@ jobs:
         run: pnpm build
       - name: Open the desktop app's window and use it
         run: xvfb-run -a pnpm test:app
+      - name: Keep the window test's results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-test-results
+          path: apps/desktop/test-results/
+          retention-days: 7
       - name: Browser tests
         run: pnpm --filter ./apps/web exec playwright test

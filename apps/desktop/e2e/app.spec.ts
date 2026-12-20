@@ -1,10 +1,17 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { launch, quit, start } from "./launch.js";
+import { launch, quit, start, started } from "./launch.js";
 
 const today = (page: import("@playwright/test").Page) => page.getByRole("heading", { name: "Today", exact: true, level: 1 });
+
+// A failing test keeps what each app it started printed, which includes the app's log, next to its other results.
+test.afterEach(({}, testInfo) => {
+  const outputs = started.splice(0);
+  if (testInfo.status === testInfo.expectedStatus) return;
+  outputs.forEach((output, index) => writeFileSync(testInfo.outputPath(`app-${index + 1}-output.txt`), output()));
+});
 
 test("opens without signing in, keeps a page across a restart, and backs up and restores", async () => {
   const userData = mkdtempSync(join(tmpdir(), "homebase-app-"));
