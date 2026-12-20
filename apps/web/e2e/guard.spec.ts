@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./helpers";
@@ -6,8 +6,19 @@ import { signIn } from "./helpers";
 // Nothing here adds the build header for the app, so these prove the app's own requests carry it.
 test.use({ extraHTTPHeaders: {} });
 
+// The server's own SQLite library, so the tests don't need the sqlite3 command installed.
+type Database = { exec(sql: string): void; prepare(sql: string): { get(...values: unknown[]): unknown }; close(): void };
+const Sqlite = createRequire(join(import.meta.dirname, "..", "..", "server", "package.json"))("better-sqlite3") as new (path: string) => Database;
 const database = () => join(process.env.HOMEBASE_E2E_DATA!, "homebase.db");
-const sql = (statement: string) => execFileSync("sqlite3", [database(), statement]);
+function withDatabase<T>(use: (db: Database) => T): T {
+  const db = new Sqlite(database());
+  try {
+    return use(db);
+  } finally {
+    db.close();
+  }
+}
+const sql = (statement: string) => withDatabase((db) => db.exec(statement));
 
 async function newPage(page: Page, title: string) {
   await page.getByRole("button", { name: "+ New page" }).click();
@@ -81,7 +92,7 @@ test("says a page isn't saved while the database refuses it, and catches up by i
     sql("DROP TRIGGER e2e_full_insert; DROP TRIGGER e2e_full_update;");
   }
   await expect(page.getByRole("status")).toHaveText("Synced", { timeout: 15_000 });
-  const stored = execFileSync("sqlite3", [database(), `SELECT text FROM page_body WHERE page_id = '${id}'`]).toString();
+  const stored = withDatabase((db) => (db.prepare("SELECT text FROM page_body WHERE page_id = ?").get(id) as { text: string }).text);
   expect(stored).toContain("nowhere to go yet");
 });
 
