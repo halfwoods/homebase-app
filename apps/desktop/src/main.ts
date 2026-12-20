@@ -61,13 +61,7 @@ function startServer(): Promise<number> {
       else if (message.type === "pending") {
         answers.get(message.id)?.(message.count);
         answers.delete(message.id);
-      } else if (message.type === "listening") {
-        log(`[debug] server listening on ${message.port}, window on ${origin}`);
-        void moved(message.port).then(
-          () => log(`[debug] window now at ${window?.webContents.getURL()}`),
-          (error: unknown) => log(`[debug] moving failed: ${(error as Error).stack}`),
-        );
-      }
+      } else if (message.type === "listening") void moved(message.port);
       else if (message.type === "log") log(message.line);
     });
     child.on("exit", (code) => {

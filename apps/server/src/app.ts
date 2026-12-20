@@ -168,9 +168,6 @@ export async function buildApp(options: AppOptions) {
     // Saved copies and uploaded files set a stricter one of their own, which has to survive this.
     if (!reply.hasHeader("Content-Security-Policy")) reply.header("Content-Security-Policy", CONTENT_SECURITY_POLICY);
   });
-  app.addHook("onResponse", async (req, reply) => {
-    console.log(`[debug] ${req.method} ${req.url} ${reply.statusCode} on ${req.raw.socket.localPort}`);
-  });
   app.addHook("onRequest", async (req, reply) => {
     if (SAFE_METHODS.has(req.method)) return;
     if (!sameOrigin(req.raw)) return reply.code(403).send({ error: "Cross-origin request refused" });
