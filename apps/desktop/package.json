@@ -1,0 +1,28 @@
+{
+  "name": "@homebase/desktop",
+  "private": true,
+  "type": "module",
+  "description": "The Homebase desktop app: Electron around the Homebase server and web app",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "icons": "node scripts/icons.mjs",
+    "stage": "node scripts/stage.mjs",
+    "start": "electron app",
+    "dist": "electron-builder --config electron-builder.config.cjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "test:app": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@resvg/resvg-js": "2.6.2",
+    "@types/node": "^26.6.6",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
+    "esbuild": "0.28.2",
+    "png2icons": "2.0.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}

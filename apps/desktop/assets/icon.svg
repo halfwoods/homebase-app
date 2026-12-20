@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The app icon: the same house as the web app's favicon, on a rounded square with the margin macOS icons use. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#32705e"/>
+      <stop offset="1" stop-color="#244f42"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
+  <g transform="translate(100 100) scale(1.609375)">
+    <path d="M256 118 L396 238 Q404 245 404 256 V380 Q404 396 388 396 H304 V312 Q304 300 292 300 H220 Q208 300 208 312 V396 H124 Q108 396 108 380 V256 Q108 245 116 238 Z" fill="#f6f3ec"/>
+  </g>
+</svg>

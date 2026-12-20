@@ -4,6 +4,9 @@ import type { ImportInput, ImportStatus } from "./imports.js";
 // What the app's routes can ask of whatever is running it: the desktop app, or a headless server. Kept apart from the
 // routes so a restart, which replaces the routes' database, leaves these in place.
 
+// The cookie the desktop app's window carries its per-launch key in.
+export const LOCAL_COOKIE = "homebase_local";
+
 export class ServiceError extends Error {
   constructor(
     readonly status: number,

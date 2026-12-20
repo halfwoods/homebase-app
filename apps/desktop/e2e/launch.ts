@@ -1,0 +1,73 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { chromium, type Browser, type Page } from "@playwright/test";
+
+const desktop = join(import.meta.dirname, "..");
+
+export interface Running {
+  child: ChildProcess;
+  browser: Browser;
+  page: Page;
+  output: () => string;
+  exited: Promise<number | null>;
+}
+
+function command(): { file: string; args: string[] } {
+  const packed = process.env.HOMEBASE_APP_EXECUTABLE;
+  // Electron's sandbox needs a setuid helper that isn't there when running as root, as in a container.
+  const sandbox = process.getuid?.() === 0 ? ["--no-sandbox"] : [];
+  if (packed) return { file: packed, args: sandbox };
+  const electron = createRequire(join(desktop, "package.json"))("electron") as unknown as string;
+  return { file: electron, args: [join(desktop, "app"), ...sandbox] };
+}
+
+export function start(userData: string, extra: NodeJS.ProcessEnv = {}): { child: ChildProcess; output: () => string; exited: Promise<number | null> } {
+  const { file, args } = command();
+  const env: NodeJS.ProcessEnv = { ...process.env, HOMEBASE_USER_DATA: userData, HOMEBASE_NO_UPDATES: "1", ...extra };
+  delete env.NODE_OPTIONS;
+  delete env.ELECTRON_RUN_AS_NODE;
+  const child = spawn(file, [...args, "--remote-debugging-port=0"], { env, stdio: ["ignore", "pipe", "pipe"] });
+  let text = "";
+  child.stdout?.on("data", (chunk: Buffer) => (text += chunk.toString()));
+  child.stderr?.on("data", (chunk: Buffer) => (text += chunk.toString()));
+  const exited = new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code)));
+  return { child, output: () => text, exited };
+}
+
+// Starts the app and connects to its window through the remote debugging port, which works the same for the staged
+// app and a packed one.
+export async function launch(userData: string): Promise<Running> {
+  rmSync(join(userData, "DevToolsActivePort"), { force: true });
+  const { child, output, exited } = start(userData);
+  const portFile = join(userData, "DevToolsActivePort");
+  const deadline = Date.now() + 60_000;
+  // Connecting while the window is still being made can leave it paused for a debugger, so wait until it has loaded.
+  while (!output().includes("Opened the window") || !existsSync(portFile)) {
+    if (Date.now() > deadline || child.exitCode !== null) throw new Error(`The app didn't start:\n${output()}`);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  const port = readFileSync(portFile, "utf8").split("\n")[0];
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  let page: Page | undefined;
+  while (!page) {
+    if (Date.now() > deadline) {
+      const urls = browser.contexts().flatMap((context) => context.pages().map((candidate) => candidate.url()));
+      throw new Error(`The window didn't open (pages: ${urls.join(", ") || "none"}):\n${output()}`);
+    }
+    page = browser
+      .contexts()
+      .flatMap((context) => context.pages())
+      .find((candidate) => candidate.url().startsWith("http://127.0.0.1:"));
+    if (!page) await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  return { child, browser, page, output, exited };
+}
+
+// Quits the way the system asks an app to, then waits for it to finish saving and close.
+export async function quit(running: Running): Promise<number | null> {
+  await running.browser.close().catch(() => undefined);
+  running.child.kill("SIGTERM");
+  return running.exited;
+}

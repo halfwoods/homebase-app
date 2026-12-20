@@ -49,7 +49,7 @@ import { FileTooLargeError, getFile, isInlineType, openFile, parseRange, saveFil
 import { LinkRefused, createLinks, type FetchDeps } from "./links.js";
 import { bodyToMarkdown } from "./markdown.js";
 import { buildMcpServer, handleMcpRequest } from "./mcp.js";
-import { ServiceError, type AppServices } from "./services.js";
+import { LOCAL_COOKIE, ServiceError, type AppServices } from "./services.js";
 import { MoveCycleError, PageRuleError, TrashConflictError, backlinks, createPage, emptyTrash, getPage, homeFor, listPages, listTrash, pageAncestors, recordVisit, restorePage, searchPages, setFavorite, trashPage, updatePage } from "./pages.js";
 
 export interface AppOptions {
@@ -67,7 +67,7 @@ export interface AppOptions {
   services?: AppServices;
 }
 
-export const LOCAL_COOKIE = "homebase_local";
+export { LOCAL_COOKIE } from "./services.js";
 
 const isLoopback = (address: string | undefined) => address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
 
