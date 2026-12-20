@@ -233,6 +233,21 @@ describe("a headless server", () => {
     expect((await login("second password, long")).statusCode).toBe(200);
   });
 
+  it("won't listen beyond this computer until there's a password to sign in with", async () => {
+    await expect(server({ host: EVERY_ADDRESS, account: null })).rejects.toThrow(/HOMEBASE_PASSWORD/);
+    // On this computer only, the account can be made in the browser first.
+    await server({ account: null });
+    expect((await host!.current().app.inject({ url: "/hb/api/session" })).json()).toMatchObject({ needsSetup: true });
+    await host!.stop();
+    host = null;
+    await server({ host: EVERY_ADDRESS });
+    expect(host!.bound()).toBe(EVERY_ADDRESS);
+    await host!.stop();
+    // Once an account with a password exists, the environment needn't repeat it.
+    await server({ host: EVERY_ADDRESS, account: null });
+    expect(host!.bound()).toBe(EVERY_ADDRESS);
+  });
+
   it("has no sharing switch, and keeps its backup folder", async () => {
     await server();
     const signIn = await host!.current().app.inject({ method: "POST", url: "/hb/api/login", payload: { email: "me@example.test", password: "first password, long" } });

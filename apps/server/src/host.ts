@@ -4,6 +4,7 @@ import { buildApp } from "./app.js";
 import { MIN_PASSWORD_LENGTH, createUser, ensureLocalUser, hasPassword, setPassword, setPasswordFor, verifyPassword } from "./auth.js";
 import { restoreInPlace } from "./backup.js";
 import { createBackupService } from "./backups.js";
+import { ConfigError } from "./config.js";
 import { createImportService } from "./imports.js";
 import { ServiceError, type AppServices, type RestoreResult, type SharingAddress, type SharingStatus } from "./services.js";
 import { loadSettings, updateSettings } from "./settings.js";
@@ -39,6 +40,7 @@ export interface HostOptions {
 }
 
 export const LOOPBACK = "127.0.0.1";
+const isLoopbackAddress = (address: string) => address === "localhost" || address === "::1" || address.startsWith("127.");
 export const EVERY_ADDRESS = "0.0.0.0";
 
 // How a phone on the same network, or on the same Tailscale network, can reach this computer.
@@ -182,6 +184,8 @@ export async function startHost(options: HostOptions) {
     }
   }
 
+  const anyPassword = () => (built.db.prepare("SELECT password_hash FROM user").all() as { password_hash: string }[]).some((user) => user.password_hash.includes(":"));
+
   async function listen(): Promise<void> {
     built = await buildApp({
       dataDir,
@@ -193,6 +197,13 @@ export async function startHost(options: HostOptions) {
     });
     await ensureAccount();
     const address = bindAddress();
+    // A server open to the network with no account yet would let whoever finds it first make one.
+    if (mode === "server" && !isLoopbackAddress(address) && !anyPassword()) {
+      await built.app.close();
+      throw new ConfigError(
+        `Homebase won't listen on ${address} until there's an account with a password. Set HOMEBASE_EMAIL and HOMEBASE_PASSWORD (or HOMEBASE_PASSWORD_FILE), or make the account first with HOMEBASE_HOST=127.0.0.1.`,
+      );
+    }
     try {
       await built.app.listen({ host: address, port });
     } catch (error) {

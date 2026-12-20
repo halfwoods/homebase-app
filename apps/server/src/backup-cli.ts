@@ -4,14 +4,14 @@ import { createBackup, latestBackup, restoreBackup, verifyBackup } from "./backu
 import { BACKUP_POLICY } from "./backups.js";
 import { writeReadableCopy } from "./readable.js";
 
-const USAGE = `Usage:
-  HOMEBASE_DATA=<folder> HOMEBASE_BACKUPS=<folder> node backup-cli.js create
-  HOMEBASE_DATA=<folder> HOMEBASE_BACKUPS=<folder> node backup-cli.js restore <empty data folder>
+const USAGE = `Usage (HOMEBASE_BACKUPS defaults to the backups folder inside HOMEBASE_DATA, as for the server):
+  HOMEBASE_DATA=<folder> [HOMEBASE_BACKUPS=<folder>] node backup-cli.js create
+  HOMEBASE_DATA=<folder> [HOMEBASE_BACKUPS=<folder>] node backup-cli.js restore <empty data folder>
   HOMEBASE_DATA=<folder> node backup-cli.js export <folder for a Markdown and CSV copy>`;
 
 const [command, first] = process.argv.slice(2);
 const dataDir = process.env.HOMEBASE_DATA;
-const dest = process.env.HOMEBASE_BACKUPS;
+const dest = process.env.HOMEBASE_BACKUPS || (dataDir ? join(dataDir, "backups") : undefined);
 
 function usage(): never {
   console.error(USAGE);

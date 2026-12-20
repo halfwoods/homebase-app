@@ -10,13 +10,17 @@ import { VERSION } from "./version.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
+function stopOnConfigError(error: unknown): never {
+  if (!(error instanceof ConfigError)) throw error;
+  console.error(error.message);
+  process.exit(1);
+}
+
 let config;
 try {
   config = readServerConfig(process.env);
 } catch (error) {
-  if (!(error instanceof ConfigError)) throw error;
-  console.error(error.message);
-  process.exit(1);
+  stopOnConfigError(error);
 }
 
 const webDir = resolve(process.env.HOMEBASE_WEB ?? resolve(here, "../../web/dist"));
@@ -38,12 +42,9 @@ const host = await startHost({
   notionCachePaths: [],
   // `pnpm dev` runs the browser code from source, so there's no build for a tab to fall behind.
   ...(process.env.HOMEBASE_NO_BUILD_GUARD ? { buildId: null } : {}),
-});
+}).catch(stopOnConfigError);
 
 console.log(`Homebase ${VERSION} listening on http://${config.host}:${host.port}, data in ${config.dataDir}, backups in ${config.backupsDir}`);
-if (config.host !== "127.0.0.1" && config.host !== "localhost" && !config.account) {
-  console.warn("Listening beyond this computer with no HOMEBASE_PASSWORD: whoever opens it first creates the account. Open it now, or set HOMEBASE_EMAIL and HOMEBASE_PASSWORD.");
-}
 
 // Service managers and Docker kill a process some seconds after asking it to stop, and a stuck close mustn't leave
 // them to do that silently.
