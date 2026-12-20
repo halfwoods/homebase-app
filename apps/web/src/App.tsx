@@ -11,6 +11,8 @@ import { PageView } from "./PageView";
 import { QuickCapture, QuickFind, ShortcutHelp } from "./QuickFind";
 import { SettingsView } from "./Settings";
 import { Sidebar, type DropZone } from "./Sidebar";
+import { UpdateBanner } from "./SettingsApp";
+import { Welcome } from "./Welcome";
 
 const pageIdFromPath = () => /^\/p\/([\w-]+)/.exec(location.pathname)?.[1] ?? null;
 const isTrashPath = () => location.pathname === "/trash";
@@ -58,14 +60,28 @@ export function App() {
   if (!session.signedIn) {
     return <AuthScreen
         setup={session.needsSetup}
+        passwordOnly={session.passwordOnly === true}
         onDone={() => {
-          setSession({ needsSetup: false, signedIn: true });
+          setSession({ ...session, needsSetup: false, signedIn: true });
           // The offline copy of this answer still says signed out until something asks again.
           void api.session().catch(() => undefined);
         }}
       />;
   }
-  return <Workspace onSignedOut={() => setSession({ needsSetup: false, signedIn: false })} />;
+  return <WelcomeOrWorkspace local={session.local === true} onSignedOut={() => setSession({ ...session, needsSetup: false, signedIn: false })} />;
+}
+
+// A new workspace first asks whether to start fresh or import. With no answer from the server (no signal), it goes
+// straight to the workspace, which works offline.
+function WelcomeOrWorkspace({ local, onSignedOut }: { local: boolean; onSignedOut: () => void }) {
+  const [welcome, setWelcome] = useState<boolean | null>(null);
+  useEffect(() => {
+    api.welcome().then((state) => setWelcome(state.show), () => setWelcome(false));
+  }, []);
+  if (welcome === null) return null;
+  if (welcome) return <Welcome onDone={() => setWelcome(false)} />;
+  // The desktop app's own window can't sign out: it never signed in.
+  return <Workspace onSignedOut={local ? null : onSignedOut} />;
 }
 
 // Everything else is out of reach behind this, because this tab's editor can't safely open what the new build writes.
@@ -84,7 +100,7 @@ function ReloadGuard() {
   );
 }
 
-function AuthScreen({ setup, onDone }: { setup: boolean; onDone: () => void }) {
+function AuthScreen({ setup, passwordOnly, onDone }: { setup: boolean; passwordOnly: boolean; onDone: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +110,7 @@ function AuthScreen({ setup, onDone }: { setup: boolean; onDone: () => void }) {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    (setup ? api.setup(email, password) : api.login(email, password)).then(onDone, (failure: Error) => {
+    (setup ? api.setup(email, password) : api.login(passwordOnly ? "" : email, password)).then(onDone, (failure: Error) => {
       setError(failure.message);
       setBusy(false);
     });
@@ -105,10 +121,13 @@ function AuthScreen({ setup, onDone }: { setup: boolean; onDone: () => void }) {
       <form className="auth-card" onSubmit={submit}>
         <h1>{setup ? "Set up Homebase" : "Sign in"}</h1>
         {setup && <p>This creates the owner account. Passwords need at least 12 characters.</p>}
-        <label>
-          Email
-          <input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} />
-        </label>
+        {passwordOnly && <p>Use the password set in Homebase's Settings, on the computer it runs on.</p>}
+        {!passwordOnly && (
+          <label>
+            Email
+            <input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} />
+          </label>
+        )}
         <label>
           Password
           <input
@@ -132,7 +151,7 @@ function AuthScreen({ setup, onDone }: { setup: boolean; onDone: () => void }) {
   );
 }
 
-function Workspace({ onSignedOut }: { onSignedOut: () => void }) {
+function Workspace({ onSignedOut }: { onSignedOut: (() => void) | null }) {
   const [pages, setPages] = useState<Page[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [currentId, setCurrentId] = useState(pageIdFromPath);
@@ -158,7 +177,11 @@ function Workspace({ onSignedOut }: { onSignedOut: () => void }) {
 
   const fail = useCallback(
     (failure: unknown, fallback: string) => {
-      if (failure instanceof ApiError && failure.status === 401) onSignedOut();
+      // The desktop app's window is never signed out, so a 401 there means the app restarted under it.
+      if (failure instanceof ApiError && failure.status === 401) {
+        if (onSignedOut) onSignedOut();
+        else location.reload();
+      }
       else if (!navigator.onLine) setError("You're offline, so this needs a connection.");
       else setError(failure instanceof Error ? `${fallback}: ${failure.message}` : fallback);
     },
@@ -496,13 +519,15 @@ function Workspace({ onSignedOut }: { onSignedOut: () => void }) {
 
   const ancestorIds = useMemo(() => ancestors.map((ancestor) => ancestor.id), [ancestors]);
 
-  const signOut = () => {
-    api.logout().then(() => {
-      // The pages stored for editing stay, because they can hold edits that haven't reached the server yet.
-      navigator.serviceWorker?.controller?.postMessage("signed-out");
-      onSignedOut();
-    }, (failure) => fail(failure, "Couldn't sign out"));
-  };
+  const signOut = onSignedOut
+    ? () => {
+        api.logout().then(() => {
+          // The pages stored for editing stay, because they can hold edits that haven't reached the server yet.
+          navigator.serviceWorker?.controller?.postMessage("signed-out");
+          onSignedOut();
+        }, (failure) => fail(failure, "Couldn't sign out"));
+      }
+    : undefined;
 
   return (
     <div className={collapsed && !phone ? "workspace collapsed" : "workspace"}>
@@ -529,6 +554,7 @@ function Workspace({ onSignedOut }: { onSignedOut: () => void }) {
         onSignOut={signOut}
       />
       {sidebarOpen && <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)} />}
+      <UpdateBanner />
       {place === "settings" ? (
         <SettingsView pages={pages} sections={sectionsLoaded ? sections : null} onSaveSections={saveSections} onError={setError} onToggleSidebar={toggleSidebar} />
       ) : place === "trash" ? (

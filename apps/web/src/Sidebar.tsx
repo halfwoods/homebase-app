@@ -23,7 +23,7 @@ interface SidebarProps {
   onMove: (id: string, targetId: string | null, zone: DropZone) => void;
   onCollapse: () => void;
   onShowShortcuts: () => void;
-  onSignOut: () => void;
+  onSignOut?: () => void;
 }
 
 const EXPANDED_KEY = "homebase.expanded";
@@ -358,9 +358,11 @@ export function Sidebar({ pages, favorites, sections, currentId, ancestorIds, pl
           <button type="button" className="sidebar-shortcuts" onClick={onShowShortcuts}>
             Shortcuts
           </button>
-          <button type="button" onClick={onSignOut}>
-            Sign out
-          </button>
+          {onSignOut && (
+            <button type="button" onClick={onSignOut}>
+              Sign out
+            </button>
+          )}
         </div>
       </div>
     </nav>

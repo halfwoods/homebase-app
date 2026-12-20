@@ -21,7 +21,7 @@ export default defineConfig({
     extraHTTPHeaders: { "X-Homebase-Build": readFileSync("dist/build-id.txt", "utf8").trim() },
   },
   webServer: {
-    command: "node ../server/dist/index.js",
+    command: "node ../server/dist/serve.js",
     port: PORT,
     reuseExistingServer: false,
     env: {

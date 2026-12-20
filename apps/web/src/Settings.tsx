@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Page, type SidebarSection, type TokenInfo, type TokenScope } from "./api";
 import { ConnectionStatus } from "./Home";
+import { AppSettings } from "./SettingsApp";
 
 const KINDS: { scope: TokenScope; label: string; about: string }[] = [
   { scope: "capture", label: "Quick capture", about: "Lets a phone shortcut or other tool add to your inbox, and do nothing else. The steps are in docs/quick-capture.md." },
@@ -242,6 +243,7 @@ export function SettingsView({ pages, sections, onSaveSections, onError, onToggl
       </header>
       <div className="page-content">
         <h1 className="home-title">Settings</h1>
+        <AppSettings onError={onError} />
         {/* Not until the saved sections are here, or adding one would save over them. */}
         {sections && <SidebarSections pages={pages} sections={sections} onSave={onSaveSections} />}
         <Connections onError={onError} />

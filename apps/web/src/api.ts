@@ -164,6 +164,69 @@ export interface RowResult {
 export interface Session {
   needsSetup: boolean;
   signedIn: boolean;
+  // The desktop app: other devices sign in with its password alone.
+  passwordOnly?: boolean;
+  // This is the desktop app's own window, which needs no sign-in.
+  local?: boolean;
+}
+
+export interface AppInfo {
+  mode: "desktop" | "server";
+  version: string | null;
+  instance: string | null;
+}
+
+export interface ImportSummary {
+  pages: number;
+  pagesUpdated: number;
+  databases: number;
+  rows: number;
+  views: number;
+  files: number;
+  notes: string[];
+}
+
+export interface ImportStatus {
+  state: "idle" | "running" | "done" | "failed";
+  phase: string;
+  detail: string;
+  startedAt: number | null;
+  finishedAt: number | null;
+  summary: ImportSummary | null;
+  error: string | null;
+  cacheFound: string | null;
+  canChooseFile: boolean;
+}
+
+export interface BackupInfo {
+  name: string;
+  createdAt: string;
+  pages: number | null;
+  bytes: number;
+}
+
+export interface BackupRun {
+  at: string;
+  ok: boolean;
+  message: string;
+}
+
+export interface BackupStatus {
+  folder: string;
+  defaultFolder: string;
+  running: boolean;
+  last: BackupRun | null;
+  nextDueAt: string | null;
+  backups: BackupInfo[];
+  lastRestore: BackupRun | null;
+  canChooseFolder: boolean;
+}
+
+export interface SharingStatus {
+  enabled: boolean;
+  hasPassword: boolean;
+  port: number;
+  addresses: { label: string; url: string }[];
 }
 
 export interface Revision {
@@ -288,6 +351,17 @@ const send = (method: string, body?: unknown): RequestInit =>
 
 export const api = {
   session: () => request<Session>("/hb/api/session"),
+  appInfo: () => request<AppInfo>("/hb/api/app"),
+  welcome: () => request<{ show: boolean }>("/hb/api/welcome"),
+  finishWelcome: () => request<{ show: boolean }>("/hb/api/welcome", send("POST")),
+  importStatus: () => request<ImportStatus>("/hb/api/import"),
+  startImport: (input: { cachePath?: string | null; token?: string | null }) => request<ImportStatus>("/hb/api/import", send("POST", input)),
+  backups: () => request<BackupStatus>("/hb/api/backups"),
+  backUpNow: () => request<BackupRun>("/hb/api/backups", send("POST")),
+  setBackupFolder: (folder: string | null) => request<BackupStatus>("/hb/api/backups/folder", send("PUT", { folder })),
+  restoreBackup: (name: string) => request<{ ok: boolean }>("/hb/api/backups/restore", send("POST", { name, confirm: "restore" })),
+  sharing: () => request<SharingStatus>("/hb/api/sharing"),
+  setSharing: (enabled: boolean, password?: string) => request<SharingStatus>("/hb/api/sharing", send("PUT", password === undefined ? { enabled } : { enabled, password })),
   setup: (email: string, password: string) => request("/hb/api/setup", send("POST", { email, password })),
   login: (email: string, password: string) => request("/hb/api/login", send("POST", { email, password })),
   logout: () => request("/hb/api/logout", send("POST")),

@@ -3567,3 +3567,264 @@ button.danger:disabled {
   color: var(--muted);
   font-size: 13px;
 }
+
+/* First run, import, and the install's own settings */
+.welcome {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+}
+
+.welcome-card {
+  width: min(560px, 100%);
+  display: grid;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 32px;
+}
+
+.welcome-card h1 {
+  margin: 0;
+  font: 600 30px/1.2 var(--font-title);
+}
+
+.welcome-card > p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.welcome-icon {
+  border-radius: 12px;
+}
+
+.welcome-choices,
+.settings-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 2px 0;
+  color: var(--accent);
+  text-decoration: underline;
+  justify-self: start;
+}
+
+.link-button:hover {
+  background: none;
+}
+
+.link-button.current {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.import-form {
+  display: grid;
+  gap: 14px;
+}
+
+.import-form fieldset {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px 14px;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.import-form legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+
+.import-form label:not(.import-choice) {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.import-form input[type="password"],
+.settings-password input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 16px;
+}
+
+.import-form code,
+.settings-facts code,
+.settings-notes code {
+  font: 13px var(--font-mono);
+  background: var(--code);
+  padding: 1px 4px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+
+.import-choice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 15px;
+  margin: 0 0 12px;
+}
+
+.import-choice input {
+  margin-top: 4px;
+}
+
+.import-progress {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.spinner {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: 3px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}
+
+.import-report ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.import-done {
+  display: grid;
+  gap: 14px;
+}
+
+.import-done button {
+  justify-self: start;
+}
+
+.home-section h3 {
+  font-size: 15px;
+  margin: 16px 0 4px;
+}
+
+.settings-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.settings-facts dt {
+  color: var(--muted);
+}
+
+.settings-facts dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.settings-notes p {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.settings-notes strong {
+  color: var(--ink);
+}
+
+.sharing-on {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+}
+
+.qr-code {
+  width: 168px;
+  height: 168px;
+  flex: none;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
+.sharing-addresses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.sharing-addresses small {
+  display: block;
+  color: var(--muted);
+}
+
+.settings-password {
+  display: grid;
+  gap: 10px;
+  max-width: 380px;
+  margin: 0 0 12px;
+}
+
+.settings-password label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.settings-password button {
+  justify-self: start;
+}
+
+button.primary.danger {
+  background: var(--danger);
+}
+
+.update-banner {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 40;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: calc(100% - 32px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  padding: 10px 12px;
+  font-size: 14px;
+}
