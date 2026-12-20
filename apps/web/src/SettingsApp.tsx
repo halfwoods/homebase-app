@@ -232,6 +232,7 @@ function Devices({ onError }: { onError: (message: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [changing, setChanging] = useState(false);
   const [shown, setShown] = useState(0);
+  const [portDraft, setPortDraft] = useState<string | null>(null);
 
   useEffect(() => {
     api.sharing().then(setStatus, (failure: unknown) => {
@@ -259,6 +260,51 @@ function Devices({ onError }: { onError: (message: string) => void }) {
   };
 
   const address = status.addresses[shown] ?? status.addresses[0];
+
+  // The window moves to the new port by itself; other devices need the new address.
+  const savePort = (event: FormEvent) => {
+    event.preventDefault();
+    const port = Number(portDraft);
+    setBusy(true);
+    api
+      .setSharing(status.enabled, undefined, port)
+      .then(
+        (next) => {
+          setStatus(next);
+          setPortDraft(null);
+        },
+        (failure: Error) => onError(failure.message),
+      )
+      .finally(() => setBusy(false));
+  };
+
+  const portSetting = local && (
+    <div className="sharing-port">
+      {portDraft === null ? (
+        <p className="settings-note">
+          Port {status.port}. It stays the same each time Homebase opens, so saved addresses and bookmarks keep working.{" "}
+          <button type="button" className="link-button" onClick={() => setPortDraft(String(status.port))}>
+            Change port
+          </button>
+        </p>
+      ) : (
+        <form className="settings-password" onSubmit={savePort}>
+          <label>
+            Port, from 1024 to 65535
+            <input type="number" min={1024} max={65535} required value={portDraft} onChange={(event) => setPortDraft(event.target.value)} />
+          </label>
+          <div className="settings-buttons">
+            <button type="submit" className="primary" disabled={busy}>
+              {busy ? "Moving…" : "Use this port"}
+            </button>
+            <button type="button" className="secondary" onClick={() => setPortDraft(null)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
 
   return (
     <section className="home-section" aria-label="Other devices">
@@ -307,6 +353,7 @@ function Devices({ onError }: { onError: (message: string) => void }) {
             </div>
           )}
           {local && changing && <PasswordFields label="Save password" busy={busy} onSubmit={(password) => change(true, password)} />}
+          {portSetting}
         </>
       ) : (
         local && (
@@ -324,6 +371,7 @@ function Devices({ onError }: { onError: (message: string) => void }) {
             ) : (
               <PasswordFields label={busy ? "Turning on…" : "Set password and turn on"} busy={busy} onSubmit={(password) => change(true, password)} />
             )}
+            {portSetting}
           </>
         )
       )}

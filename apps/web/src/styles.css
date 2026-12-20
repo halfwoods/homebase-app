@@ -3828,3 +3828,7 @@ button.primary.danger {
   padding: 10px 12px;
   font-size: 14px;
 }
+
+.sharing-port {
+  margin-top: 0.75rem;
+}

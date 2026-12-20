@@ -55,3 +55,35 @@ test("opens without signing in, keeps a page across a restart, and backs up and 
 
   expect(await quit(running)).toBe(0);
 });
+
+test("shares with other devices behind a password, and follows a new port", async () => {
+  const userData = mkdtempSync(join(tmpdir(), "homebase-app-"));
+  const running = await launch(userData);
+  const { page } = running;
+  await page.getByRole("button", { name: "Start fresh" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const devices = page.getByRole("region", { name: "Other devices" });
+  await expect(devices).toContainText("Off. Homebase only answers this computer.");
+
+  await devices.getByLabel("Password for other devices").fill("a long enough password");
+  await devices.getByLabel("Type it again").fill("a long enough password");
+  await devices.getByRole("button", { name: "Set password and turn on" }).click();
+  await expect(devices).toContainText("On. Open one of these");
+  const before = new URL(page.url()).port;
+
+  // Another device, here a plain request from outside the window, needs the password.
+  const outside = await fetch(`http://127.0.0.1:${before}/hb/api/pages`);
+  expect(outside.status).toBe(401);
+
+  await devices.getByRole("button", { name: "Change port" }).click();
+  const wanted = String(Number(before) + 7);
+  await devices.getByLabel("Port, from 1024 to 65535").fill(wanted);
+  await devices.getByRole("button", { name: "Use this port" }).click();
+  await expect.poll(() => new URL(page.url()).port, { timeout: 20_000 }).toBe(wanted);
+  // Still signed in without a password, on the same page.
+  await expect(page.getByRole("region", { name: "Other devices" })).toContainText(`Port ${wanted}.`);
+
+  await page.getByRole("region", { name: "Other devices" }).getByRole("button", { name: "Turn off" }).click();
+  await expect(page.getByRole("region", { name: "Other devices" })).toContainText("Off. Homebase only answers this computer.");
+  expect(await quit(running)).toBe(0);
+});

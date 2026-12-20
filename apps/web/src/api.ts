@@ -361,7 +361,8 @@ export const api = {
   setBackupFolder: (folder: string | null) => request<BackupStatus>("/hb/api/backups/folder", send("PUT", { folder })),
   restoreBackup: (name: string) => request<{ ok: boolean }>("/hb/api/backups/restore", send("POST", { name, confirm: "restore" })),
   sharing: () => request<SharingStatus>("/hb/api/sharing"),
-  setSharing: (enabled: boolean, password?: string) => request<SharingStatus>("/hb/api/sharing", send("PUT", password === undefined ? { enabled } : { enabled, password })),
+  setSharing: (enabled: boolean, password?: string, port?: number) =>
+    request<SharingStatus>("/hb/api/sharing", send("PUT", { enabled, ...(password === undefined ? {} : { password }), ...(port === undefined ? {} : { port }) })),
   setup: (email: string, password: string) => request("/hb/api/setup", send("POST", { email, password })),
   login: (email: string, password: string) => request("/hb/api/login", send("POST", { email, password })),
   logout: () => request("/hb/api/logout", send("POST")),

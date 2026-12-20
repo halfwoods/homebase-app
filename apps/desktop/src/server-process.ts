@@ -13,6 +13,7 @@ export type ToServer =
 
 export type FromServer =
   | { type: "ready"; port: number }
+  | { type: "listening"; port: number }
   | { type: "failed"; message: string }
   | { type: "pending"; id: number; count: number }
   | { type: "stopped" }
@@ -30,6 +31,7 @@ port.on("message", (event: { data: ToServer }) => {
       mode: "desktop",
       notionCachePaths: notionCachePaths(process.platform, homedir(), process.env),
       log: (line) => send({ type: "log", line }),
+      onListening: (listening) => send({ type: "listening", port: listening }),
     }).then(
       (started) => {
         host = started;

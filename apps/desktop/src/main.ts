@@ -61,7 +61,8 @@ function startServer(): Promise<number> {
       else if (message.type === "pending") {
         answers.get(message.id)?.(message.count);
         answers.delete(message.id);
-      } else if (message.type === "log") log(message.line);
+      } else if (message.type === "listening") void moved(message.port);
+      else if (message.type === "log") log(message.line);
     });
     child.on("exit", (code) => {
       server = null;
@@ -83,6 +84,19 @@ function startServer(): Promise<number> {
     };
     child.postMessage(start);
   });
+}
+
+// The port can change while the app is open, when it's chosen in Settings. The window follows it to the same page.
+async function moved(port: number): Promise<void> {
+  const previous = origin;
+  const next = `http://127.0.0.1:${port}`;
+  if (!previous || previous === next) return;
+  origin = next;
+  log(`Moved to ${next}`);
+  await session.defaultSession.cookies.set({ url: next, name: LOCAL_COOKIE, value: localKey, path: "/hb", httpOnly: true, sameSite: "strict" });
+  if (!window || window.isDestroyed()) return;
+  const current = window.webContents.getURL();
+  await window.loadURL(`${next}${current.startsWith(previous) ? current.slice(previous.length) : "/"}`);
 }
 
 async function serverCrashed(code: number): Promise<void> {
@@ -162,7 +176,7 @@ function openSettings(): void {
 
 async function createWindow(): Promise<void> {
   if (!origin) return;
-  const home = origin;
+  const isHome = (url: string) => origin !== null && isOwnPage(url, origin);
   const win = new BrowserWindow({
     width: 1240,
     height: 820,
@@ -177,17 +191,19 @@ async function createWindow(): Promise<void> {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      spellcheck: true,
+      // macOS checks spelling itself. Elsewhere Electron would download dictionaries from Google, and Homebase
+      // doesn't contact anyone but GitHub for updates, so spell check is off there.
+      spellcheck: isMac,
     },
   });
   window = win;
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isOwnPage(url, home)) void win.loadURL(url);
+    if (isHome(url)) void win.loadURL(url);
     else if (opensInBrowser(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (event, url) => {
-    if (isOwnPage(url, home)) return;
+    if (isHome(url)) return;
     event.preventDefault();
     if (opensInBrowser(url)) void shell.openExternal(url);
   });
@@ -205,7 +221,7 @@ async function createWindow(): Promise<void> {
   win.on("closed", () => {
     if (window === win) window = null;
   });
-  await win.loadURL(`${home}/`);
+  await win.loadURL(`${origin}/`);
 }
 
 function buildMenu(): Menu {
