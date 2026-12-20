@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import Database from "better-sqlite3";
@@ -22,9 +22,98 @@ function walk(dir: string): string[] {
 }
 
 const listSnapshots = (dest: string) =>
-  readdirSync(dest)
-    .filter((name) => SNAPSHOT_NAME.test(name))
-    .sort();
+  existsSync(dest)
+    ? readdirSync(dest)
+        .filter((name) => SNAPSHOT_NAME.test(name))
+        .sort()
+    : [];
+
+export const snapshotName = (now: Date) => now.toISOString().replace(/\.\d{3}Z$/, "Z").replace(/:/g, "-");
+
+const snapshotDate = (name: string) => new Date(name.replace(/T(\d{2})-(\d{2})-(\d{2})Z$/, "T$1:$2:$3Z"));
+
+export interface RotationPolicy {
+  daily: number;
+  weekly: number;
+}
+
+// The newest snapshot of each of the last `daily` days that have one, and of each of the last `weekly` weeks,
+// counted separately as restic does. Days and weeks are in UTC, which is how snapshots are named. The newest
+// snapshot always stays. Returns what can go, oldest first.
+export function planRotation(names: string[], policy: RotationPolicy): string[] {
+  const newestFirst = names.filter((name) => SNAPSHOT_NAME.test(name)).sort().reverse();
+  const keep = new Set<string>(newestFirst.slice(0, 1));
+  const keepNewestPer = (limit: number, period: (name: string) => string) => {
+    const seen = new Set<string>();
+    for (const name of newestFirst) {
+      const key = period(name);
+      if (seen.has(key)) continue;
+      if (seen.size >= limit) break;
+      seen.add(key);
+      keep.add(name);
+    }
+  };
+  keepNewestPer(policy.daily, (name) => name.slice(0, 10));
+  // Weeks start on Monday.
+  keepNewestPer(policy.weekly, (name) => {
+    const date = snapshotDate(name);
+    const monday = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - ((date.getUTCDay() + 6) % 7)));
+    return monday.toISOString().slice(0, 10);
+  });
+  return newestFirst.filter((name) => !keep.has(name)).reverse();
+}
+
+export interface BackupInfo {
+  name: string;
+  path: string;
+  createdAt: string;
+  pages: number | null;
+  bytes: number;
+}
+
+// Newest first. A snapshot that can't be read still shows, with no page count, so it isn't silently hidden.
+export function listBackups(dest: string): BackupInfo[] {
+  return listSnapshots(dest)
+    .reverse()
+    .map((name) => {
+      const path = join(dest, name);
+      let pages: number | null = null;
+      try {
+        const db = new Database(join(path, DB_FILE), { readonly: true, fileMustExist: true });
+        try {
+          pages = (db.prepare("SELECT COUNT(*) AS pages FROM page WHERE trashed_at IS NULL").get() as { pages: number }).pages;
+        } finally {
+          db.close();
+        }
+      } catch {
+        pages = null;
+      }
+      const bytes = existsSync(join(path, DB_FILE)) ? statSync(join(path, DB_FILE)).size : 0;
+      return { name, path, createdAt: snapshotDate(name).toISOString(), pages, bytes };
+    });
+}
+
+// Stored files are shared by every snapshot and never change, so one is only safe to remove once no snapshot left
+// refers to it. Run only after rotation, never while a backup is being written.
+export function pruneBackupFiles(dest: string): number {
+  const referenced = new Set<string>();
+  for (const name of listSnapshots(dest)) {
+    const db = new Database(join(dest, name, DB_FILE), { readonly: true, fileMustExist: true });
+    try {
+      for (const { hash } of db.prepare("SELECT hash FROM file").all() as { hash: string }[]) referenced.add(hash);
+    } finally {
+      db.close();
+    }
+  }
+  let removed = 0;
+  for (const path of walk(join(dest, "files"))) {
+    const name = basename(path);
+    if (name.endsWith(".partial") || referenced.has(name)) continue;
+    rmSync(path, { force: true });
+    removed += 1;
+  }
+  return removed;
+}
 
 // Read in parts because a stored file can be far larger than this machine has free memory.
 function* chunks(path: string, size: number): Generator<Buffer> {
@@ -84,12 +173,12 @@ function copyAtomic(from: string, to: string): void {
 //
 // The database is captured before the files. Blobs reach disk before their rows commit,
 // so every file the snapshot refers to is guaranteed to exist when the copy starts.
-export function createBackup(dataDir: string, dest: string, keep = 14, now = new Date()): BackupResult {
+export function createBackup(dataDir: string, dest: string, keep: number | RotationPolicy = 14, now = new Date()): BackupResult {
   const source = join(dataDir, DB_FILE);
   if (!existsSync(source)) throw new Error(`No database at ${source}`);
   mkdirSync(dest, { recursive: true });
 
-  const name = now.toISOString().replace(/\.\d{3}Z$/, "Z").replace(/:/g, "-");
+  const name = snapshotName(now);
   const finalPath = join(dest, name);
   const workPath = `${finalPath}.partial`;
   rmSync(workPath, { recursive: true, force: true });
@@ -135,7 +224,8 @@ export function createBackup(dataDir: string, dest: string, keep = 14, now = new
     renameSync(workPath, finalPath);
     // A new database without one file beats no new database, but with a file in doubt nothing old gets thrown away.
     if (damaged.length > 0) throw new Error(`These files are damaged, so they aren't safely backed up: ${damaged.join(", ")}`);
-    for (const old of listSnapshots(dest).slice(0, -keep)) rmSync(join(dest, old), { recursive: true });
+    const old = typeof keep === "number" ? listSnapshots(dest).slice(0, -keep) : planRotation(listSnapshots(dest), keep);
+    for (const name of old) rmSync(join(dest, name), { recursive: true });
     return { path: finalPath, pages, files: blobs.length };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -150,7 +240,7 @@ export function removeBackupScratch(dataDir: string): void {
 }
 
 export function latestBackup(dest: string): string | null {
-  const latest = existsSync(dest) ? listSnapshots(dest).at(-1) : undefined;
+  const latest = listSnapshots(dest).at(-1);
   return latest ? join(dest, latest) : null;
 }
 
@@ -190,4 +280,39 @@ export function restoreBackup(snapshotPath: string, dataDir: string): void {
     copyAtomic(blob, join(dataDir, "files", relative(filesDir, blob)));
   }
   copyAtomic(join(snapshotPath, DB_FILE), join(dataDir, DB_FILE));
+}
+
+const LIVE_FILES = [DB_FILE, `${DB_FILE}-wal`, `${DB_FILE}-shm`];
+
+// For a running install, where restoring into an empty folder isn't possible. The app must be stopped first. The
+// database being replaced is kept in before-restore/, newest only, and put back if the restore can't finish.
+// Stored files are only ever added, because they're named by their content and the old database may still use them.
+export function restoreInPlace(snapshotPath: string, dataDir: string, now = new Date()): { setAside: string } {
+  if (!existsSync(join(snapshotPath, DB_FILE))) throw new Error(`${snapshotPath} isn't a backup`);
+  const asideRoot = join(dataDir, "before-restore");
+  const aside = join(asideRoot, snapshotName(now));
+  mkdirSync(aside, { recursive: true });
+  for (const name of LIVE_FILES) {
+    if (existsSync(join(dataDir, name))) renameSync(join(dataDir, name), join(aside, name));
+  }
+  try {
+    const filesDir = join(dirname(snapshotPath), "files");
+    for (const blob of walk(filesDir).filter((path) => !path.endsWith(".partial"))) {
+      const target = join(dataDir, "files", relative(filesDir, blob));
+      if (!existsSync(target)) copyAtomic(blob, target);
+    }
+    copyAtomic(join(snapshotPath, DB_FILE), join(dataDir, DB_FILE));
+    checkDatabase(join(dataDir, DB_FILE));
+  } catch (error) {
+    for (const name of LIVE_FILES) {
+      rmSync(join(dataDir, name), { force: true });
+      if (existsSync(join(aside, name))) renameSync(join(aside, name), join(dataDir, name));
+    }
+    rmSync(aside, { recursive: true, force: true });
+    throw error;
+  }
+  for (const older of readdirSync(asideRoot)) {
+    if (older !== basename(aside)) rmSync(join(asideRoot, older), { recursive: true, force: true });
+  }
+  return { setAside: aside };
 }
