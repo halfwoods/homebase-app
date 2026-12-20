@@ -28,6 +28,8 @@ jobs:
         run: pnpm build
       - name: Open the desktop app's window and use it
         run: xvfb-run -a pnpm test:app
+      - name: Repeat the port test, for now
+        run: xvfb-run -a pnpm --filter ./apps/desktop exec playwright test -g "follows a new port" --repeat-each=10
       - name: Keep the window test's results
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
