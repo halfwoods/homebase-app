@@ -17,6 +17,7 @@ import * as Y from "yjs";
 import { api, type DatabaseInfo, type Page, type UploadedFile, type View } from "./api";
 import { Attachment, Bookmark, Callout, Column, Columns, Embed, PageRef, followLink } from "./blocks";
 import { BUILD_ID, checkBuild, editorMayOpen } from "./build";
+import { editorPending } from "./pending";
 import { PageOutline } from "./Outline";
 import { Modal } from "./QuickFind";
 import { filterSlashItems, type SlashActions, type SlashItem } from "./slash";
@@ -76,6 +77,7 @@ export function Editor({ pageId, focusRequest, onStatus, onPageRefs, onError, on
 
     function openPage() {
       const doc = new Y.Doc();
+      const pendingSaves = editorPending();
       // The local copy means edits made while offline survive a browser restart until they sync.
       const local = new IndexeddbPersistence(`homebase-page-${pageId}`, doc);
       const provider = new HocuspocusProvider({
@@ -96,6 +98,7 @@ export function Editor({ pageId, focusRequest, onStatus, onPageRefs, onError, on
       let stored = false;
       let asked = 0;
       const report = () => {
+        pendingSaves.set(failing || provider.hasUnsyncedChanges || (connected && synced && !stored));
         if (failing) onStatus("unsaved");
         else if (!connected) onStatus(settledOffline ? "offline" : "connecting");
         else if (provider.hasUnsyncedChanges) onStatus("saving");
@@ -167,6 +170,7 @@ export function Editor({ pageId, focusRequest, onStatus, onPageRefs, onError, on
         provider.destroy();
         void local.destroy();
         doc.destroy();
+        pendingSaves.done();
       };
     }
 

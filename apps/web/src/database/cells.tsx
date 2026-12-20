@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { api, type Option, type Property, type PropertyConfig, type References, type Row } from "../api";
+import { trackCellWrite } from "../pending";
 
 export interface DatabaseHandle {
   properties: Property[];
@@ -29,14 +30,19 @@ export function useCellWriter(send: (rowId: string, propertyId: string, value: u
       }
       const entry: { pending: { value: unknown } | null; done: Promise<void> } = { pending: { value }, done: Promise.resolve() };
       queues.set(key, entry);
-      entry.done = (async () => {
-        while (entry.pending) {
-          const next = entry.pending.value;
-          entry.pending = null;
-          await latest.current(rowId, propertyId, next);
-        }
-        queues.delete(key);
-      })();
+      entry.done = trackCellWrite(
+        (async () => {
+          try {
+            while (entry.pending) {
+              const next = entry.pending.value;
+              entry.pending = null;
+              await latest.current(rowId, propertyId, next);
+            }
+          } finally {
+            queues.delete(key);
+          }
+        })(),
+      );
       return entry.done;
     };
   });
