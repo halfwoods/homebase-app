@@ -6,6 +6,7 @@ import { saveFile } from "./files.js";
 import { NotionCacheImporter, type ImportReport } from "./importNotion.js";
 import { fetchNotion, type FetchReport } from "./notionFetch.js";
 import { translateNotionCache } from "./notionTranslate.js";
+import { ServiceError } from "./services.js";
 
 // Runs the Notion importer from the app, one import at a time, and keeps its progress for the page that started it.
 // The importer itself is the same one the command line uses: the Notion desktop app's own cache, which needs no
@@ -36,7 +37,11 @@ export interface ImportStatus {
   error: string | null;
 }
 
-export class ImportError extends Error {}
+export class ImportError extends ServiceError {
+  constructor(message: string, status = 400) {
+    super(status, message);
+  }
+}
 
 const IDLE: ImportStatus = { state: "idle", phase: "", detail: "", startedAt: null, finishedAt: null, summary: null, error: null };
 
@@ -174,7 +179,7 @@ export function createImportService(options: ImportServiceOptions) {
     status: (): ImportStatus => status,
     running: () => status.state === "running",
     start(input: ImportInput): ImportStatus {
-      if (status.state === "running") throw new ImportError("An import is already running");
+      if (status.state === "running") throw new ImportError("An import is already running", 409);
       const cachePath = input.cachePath?.trim() || null;
       const token = input.token?.trim() || null;
       if (!cachePath && !token) throw new ImportError("Choose the Notion app's cache, a Notion token, or both");

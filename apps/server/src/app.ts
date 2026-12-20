@@ -1,5 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import { join, sep } from "node:path";
 import { constants as zlibConstants } from "node:zlib";
 import type { Socket } from "node:net";
@@ -10,7 +12,8 @@ import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { WebSocketServer } from "ws";
 import * as Y from "yjs";
-import { MIN_PASSWORD_LENGTH, SESSION_COOKIE, createSession, createUser, deleteSession, hasUser, sessionUser, verifyPassword } from "./auth.js";
+import { MIN_PASSWORD_LENGTH, SESSION_COOKIE, createSession, createUser, deleteSession, ensureLocalUser, hasUser, onlyUser, sessionUser, verifyPassword } from "./auth.js";
+import { finishWelcome, welcomeState } from "./appState.js";
 import { appendParagraphs, applyRevision, getRevision, listRevisions, snapshotRevision } from "./body.js";
 import { createCollab } from "./collab.js";
 import { CaptureError, calendarFeed, capture, createToken, listTemplates, listTokens, newFromTemplate, readSetting, revokeToken, today, tokenAllows, writeSetting, type SidebarSection } from "./daily.js";
@@ -46,6 +49,7 @@ import { FileTooLargeError, getFile, isInlineType, openFile, parseRange, saveFil
 import { LinkRefused, createLinks, type FetchDeps } from "./links.js";
 import { bodyToMarkdown } from "./markdown.js";
 import { buildMcpServer, handleMcpRequest } from "./mcp.js";
+import { ServiceError, type AppServices } from "./services.js";
 import { MoveCycleError, PageRuleError, TrashConflictError, backlinks, createPage, emptyTrash, getPage, homeFor, listPages, listTrash, pageAncestors, recordVisit, restorePage, searchPages, setFavorite, trashPage, updatePage } from "./pages.js";
 
 export interface AppOptions {
@@ -57,6 +61,21 @@ export interface AppOptions {
   buildId?: string | null;
   saveRetryMs?: number;
   linkFetch?: FetchDeps;
+  // The desktop app only. Requests from this computer with this key in their cookie are signed in as its account, so
+  // the app opens with no sign-in. Anything else, including other devices, needs a password.
+  localKey?: string;
+  services?: AppServices;
+}
+
+export const LOCAL_COOKIE = "homebase_local";
+
+const isLoopback = (address: string | undefined) => address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
+
+function keyMatches(given: string | undefined, expected: string): boolean {
+  if (!given) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 const DEFAULT_MAX_UPLOAD_BYTES = 5 * 1024 * 1024 * 1024;
@@ -134,6 +153,11 @@ export async function buildApp(options: AppOptions) {
   const { dataDir, webDir, secureCookies = false, maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES, saveRetryMs } = options;
   const buildId = options.buildId === undefined ? readBuildId(webDir) : options.buildId;
   const db = openDb(dataDir);
+  const { localKey, services } = options;
+  const localUserId = localKey ? ensureLocalUser(db) : null;
+  // A tunnel or proxy on this computer also arrives from loopback, so the key, not the address, is what counts.
+  const isLocal = (raw: IncomingMessage) => localKey !== undefined && isLoopback(raw.socket.remoteAddress) && keyMatches(readCookie(raw.headers.cookie, LOCAL_COOKIE), localKey);
+  const userFor = (raw: IncomingMessage) => (isLocal(raw) ? localUserId : sessionUser(db, readCookie(raw.headers.cookie, SESSION_COOKIE)));
   const app = Fastify({ logger: false, bodyLimit: 2 * 1024 * 1024 });
   await app.register(cookie);
   // Light settings, because this runs on every large answer on a machine that's short of spare power. Files
@@ -155,14 +179,13 @@ export async function buildApp(options: AppOptions) {
     }
   });
 
-  const { collab, drain, stop: stopRetrying, editBody } = createCollab(db, { retryFirstMs: saveRetryMs });
+  const { collab, drain, stop: stopRetrying, editBody, pending } = createCollab(db, { retryFirstMs: saveRetryMs });
   const links = createLinks(db, dataDir, options.linkFetch);
 
   const wss = new WebSocketServer({ noServer: true });
   app.server.on("upgrade", (req: IncomingMessage, socket: Socket, head: Buffer) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const token = readCookie(req.headers.cookie, SESSION_COOKIE);
-    if (url.pathname !== "/hb/collab" || !sameOrigin(req) || !sessionUser(db, token)) {
+    if (url.pathname !== "/hb/collab" || !sameOrigin(req) || !userFor(req)) {
       socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
       socket.destroy();
       return;
@@ -191,7 +214,7 @@ export async function buildApp(options: AppOptions) {
   });
 
   const requireUser = async (req: FastifyRequest, reply: FastifyReply) => {
-    if (!sessionUser(db, req.cookies[SESSION_COOKIE])) await reply.code(401).send({ error: "Not signed in" });
+    if (!userFor(req.raw)) await reply.code(401).send({ error: "Not signed in" });
   };
   const setSession = (reply: FastifyReply, userId: string) =>
     reply.setCookie(SESSION_COOKIE, createSession(db, userId), {
@@ -205,12 +228,18 @@ export async function buildApp(options: AppOptions) {
   app.get("/hb/api/build", async () => ({ build: buildId }));
 
   app.get("/hb/api/session", async (req) => ({
-    needsSetup: !hasUser(db),
-    signedIn: sessionUser(db, req.cookies[SESSION_COOKIE]) !== null,
+    needsSetup: !localKey && !hasUser(db),
+    signedIn: userFor(req.raw) !== null,
+    // The desktop app has one account, so other devices sign in with its password alone.
+    passwordOnly: localKey !== undefined,
+    local: isLocal(req.raw),
   }));
 
+  // Public, because a page waiting out a restart has to be able to ask before it can sign in again.
+  app.get("/hb/api/app", async () => ({ mode: services?.mode ?? (localKey ? "desktop" : "server"), version: services?.version ?? null, instance: services?.instance() ?? null }));
+
   app.post<{ Body: { email?: string; password?: string } }>("/hb/api/setup", async (req, reply) => {
-    if (hasUser(db)) return reply.code(409).send({ error: "Already set up" });
+    if (localKey || hasUser(db)) return reply.code(409).send({ error: "Already set up" });
     const { email, password } = req.body ?? {};
     if (!email || !password || password.length < MIN_PASSWORD_LENGTH) {
       return reply.code(400).send({ error: `Enter an email and a password of at least ${MIN_PASSWORD_LENGTH} characters` });
@@ -229,9 +258,9 @@ export async function buildApp(options: AppOptions) {
       return reply.code(429).send({ error: "Too many failed attempts. Try again in a few minutes." });
     }
     const { email, password } = req.body ?? {};
-    const user = db.prepare("SELECT id, password_hash FROM user WHERE email = ?").get(email ?? "") as
-      | { id: string; password_hash: string }
-      | undefined;
+    const user = !email && localKey
+      ? onlyUser(db)
+      : (db.prepare("SELECT id, password_hash FROM user WHERE email = ?").get(email ?? "") as { id: string; password_hash: string } | undefined);
     if (!user || !password || !(await verifyPassword(password, user.password_hash))) {
       failedLogins += 1;
       if (failedLogins >= MAX_FAILED_LOGINS) {
@@ -308,12 +337,62 @@ export async function buildApp(options: AppOptions) {
       if (error instanceof DatabaseError) return reply.code(error.status).send({ error: error.message });
       if (error instanceof PageRuleError) return reply.code(409).send({ error: error.message });
       if (error instanceof CaptureError) return reply.code(400).send({ error: error.message });
+      if (error instanceof ServiceError) return reply.code(error.status).send({ error: error.message });
       throw error;
     });
 
     api.get<{ Querystring: { trashed?: string } }>("/hb/api/pages", async (req) => (req.query.trashed === "1" ? listTrash(db) : listPages(db)));
 
-    const currentUser = (req: FastifyRequest) => sessionUser(db, req.cookies[SESSION_COOKIE])!;
+    const currentUser = (req: FastifyRequest) => userFor(req.raw)!;
+    // Choices about the install itself are made on the computer it runs on, not from a phone.
+    const requireLocal = (req: FastifyRequest) => {
+      if (!isLocal(req.raw)) throw new ServiceError(403, "Change this on the computer Homebase runs on");
+    };
+    const service = <T>(found: T | undefined): T => {
+      if (!found) throw new ServiceError(404, "Not available here");
+      return found;
+    };
+
+    api.get("/hb/api/welcome", async () => welcomeState(db));
+    api.post("/hb/api/welcome", async () => {
+      finishWelcome(db);
+      return welcomeState(db);
+    });
+
+    api.get("/hb/api/import", async () => service(services?.imports).status());
+    api.post<{ Body: { cachePath?: string | null; token?: string | null } }>("/hb/api/import", async (req) => {
+      const imports = service(services?.imports);
+      const { cachePath, token } = req.body ?? {};
+      // A server only reads a cache it found itself: a path typed into a web page could name anything on it.
+      if (cachePath && cachePath !== imports.status().cacheFound) requireLocal(req);
+      return imports.start({ cachePath: cachePath ?? null, token: token ?? null });
+    });
+
+    api.get("/hb/api/backups", async () => service(services?.backups).status());
+    api.post("/hb/api/backups", async () => service(services?.backups).runNow());
+    api.put<{ Body: { folder?: string | null } }>("/hb/api/backups/folder", async (req) => {
+      const backups = service(services?.backups);
+      requireLocal(req);
+      const folder = req.body?.folder ?? null;
+      if (folder !== null && (typeof folder !== "string" || !isAbsolute(folder))) throw new ServiceError(400, "Choose a folder");
+      backups.setFolder(folder);
+      return backups.status();
+    });
+    api.post<{ Body: { name?: string; confirm?: string } }>("/hb/api/backups/restore", async (req) => {
+      const backups = service(services?.backups);
+      if (req.body?.confirm !== "restore") throw new ServiceError(400, "Confirm the restore first");
+      await backups.restore(String(req.body?.name ?? ""));
+      return { ok: true };
+    });
+
+    api.get("/hb/api/sharing", async () => service(services?.sharing).status());
+    api.put<{ Body: { enabled?: boolean; password?: string } }>("/hb/api/sharing", async (req) => {
+      const sharing = service(services?.sharing);
+      requireLocal(req);
+      const { enabled, password } = req.body ?? {};
+      if (typeof enabled !== "boolean") throw new ServiceError(400, "Say whether to turn it on or off");
+      return sharing.set({ enabled, ...(typeof password === "string" ? { password } : {}) });
+    });
 
     api.get("/hb/api/home", async (req) => homeFor(db, currentUser(req)));
 
@@ -692,5 +771,5 @@ export async function buildApp(options: AppOptions) {
     db.close();
   });
 
-  return { app, db, collab };
+  return { app, db, collab, drain, pending };
 }

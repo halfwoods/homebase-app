@@ -54,7 +54,7 @@ function filterTitles(databaseId: string, viewId: string, filter: FilterGroup): 
   return queryDatabase(db, databaseId, viewId).rows.map((row) => row.title);
 }
 
-const CURRENT_SCHEMA = 8;
+const CURRENT_SCHEMA = 9;
 
 describe("migration", () => {
   it("upgrades a version 1 database in place, keeping page identity and search", () => {

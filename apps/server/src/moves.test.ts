@@ -527,7 +527,7 @@ describe("searching inside cells", () => {
     expect(searchPages(db(), "lichen").map((result) => result.id)).toEqual([row.id]);
     expect(searchPages(db(), "words").map((result) => result.id)).toEqual([page.id]);
     expect(db().prepare("SELECT rowid FROM page_fts WHERE page_fts MATCH 'lichen'").get()).toEqual({ rowid: seq });
-    expect(db().pragma("user_version", { simple: true })).toBe(8);
+    expect(db().pragma("user_version", { simple: true })).toBe(9);
   });
 
   it("rolls the upgrade back whole if it fails", async () => {

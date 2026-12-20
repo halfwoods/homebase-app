@@ -1,0 +1,59 @@
+import type { BackupRun, BackupStatus } from "./backups.js";
+import type { ImportInput, ImportStatus } from "./imports.js";
+
+// What the app's routes can ask of whatever is running it: the desktop app, or a headless server. Kept apart from the
+// routes so a restart, which replaces the routes' database, leaves these in place.
+
+export class ServiceError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface RestoreResult {
+  at: string;
+  ok: boolean;
+  message: string;
+}
+
+export interface BackupsApi {
+  status(): BackupStatus & { lastRestore: RestoreResult | null; canChooseFolder: boolean };
+  runNow(): Promise<BackupRun>;
+  setFolder(folder: string | null): void;
+  restore(name: string): Promise<void>;
+}
+
+export interface ImportsApi {
+  status(): ImportStatus & { cacheFound: string | null; canChooseFile: boolean };
+  start(input: ImportInput): ImportStatus;
+}
+
+export interface SharingAddress {
+  label: string;
+  url: string;
+}
+
+export interface SharingStatus {
+  enabled: boolean;
+  hasPassword: boolean;
+  port: number;
+  addresses: SharingAddress[];
+}
+
+export interface SharingApi {
+  status(): SharingStatus;
+  set(input: { enabled: boolean; password?: string }): Promise<SharingStatus>;
+}
+
+export interface AppServices {
+  mode: "desktop" | "server";
+  version: string;
+  // Changes each time the server starts, so a page can tell it came back from a restart or a restore.
+  instance: () => string;
+  backups?: BackupsApi;
+  imports?: ImportsApi;
+  sharing?: SharingApi;
+}

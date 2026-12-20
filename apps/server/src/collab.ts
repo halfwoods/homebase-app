@@ -164,5 +164,8 @@ export function createCollab(db: Db, options: { retryFirstMs?: number } = {}) {
     }
   };
 
-  return { collab, drain, stop, editBody };
+  // Pages whose latest edits aren't in the database yet. An update must not restart the app while there are any.
+  const pending = () => unstored.size;
+
+  return { collab, drain, stop, editBody, pending };
 }

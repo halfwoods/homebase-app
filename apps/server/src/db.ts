@@ -235,6 +235,13 @@ const MIGRATIONS: (string | ((db: Db) => void))[] = [
       doc.destroy();
     }
   },
+  // Facts about this install rather than one person, like whether the first-run welcome has been seen.
+  `
+  CREATE TABLE IF NOT EXISTS app_setting (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export function openDb(dataDir: string): Db {
