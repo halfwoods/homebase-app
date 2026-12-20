@@ -1,0 +1,32 @@
+# Homebase on an always-on computer. See docs/self-hosting.md.
+#
+#   1. Put a long password in a file next to this one:  echo 'a long passphrase of your own' > homebase-password.txt
+#   2. Change the email below to yours.
+#   3. docker compose up -d
+#
+# It listens only on this computer (127.0.0.1) to start with. Put HTTPS in front of it before opening it to anything
+# else: `tailscale serve` (free) or a reverse proxy with your own domain. The guide covers both.
+
+services:
+  homebase:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3100:3100"
+    environment:
+      HOMEBASE_EMAIL: you@example.com
+      HOMEBASE_PASSWORD_FILE: /run/secrets/homebase_password
+      # Set to true once Homebase is only reached over HTTPS, so the sign-in cookie never travels unencrypted.
+      HOMEBASE_SECURE_COOKIES: "false"
+    secrets:
+      - homebase_password
+    volumes:
+      - homebase-data:/data
+    stop_grace_period: 20s
+
+secrets:
+  homebase_password:
+    file: ./homebase-password.txt
+
+volumes:
+  homebase-data:

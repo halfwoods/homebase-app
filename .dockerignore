@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+apps/desktop
+data
+data-test
+.git
+.github
+*.log
+.env
