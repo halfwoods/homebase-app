@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -46,6 +46,19 @@ async function until(check: () => boolean | Promise<boolean>, what: string): Pro
   throw new Error(`Timed out waiting for ${what}`);
 }
 
+// A port nothing is using right now, from the range Settings accepts.
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "homebase-host-"));
   host = null;
@@ -90,6 +103,18 @@ describe("the desktop app's server", () => {
     } finally {
       blocker.close();
     }
+  });
+  it("closes promptly even when a browser has opened a connection it hasn't used yet", async () => {
+    await start();
+    // Browsers open spare connections ahead of time. Node waits for them to send a request before it counts them
+    // idle, which held a restart or a quit up for most of a minute.
+    const spare = connect(host!.port, "127.0.0.1");
+    await new Promise((resolve) => spare.once("connect", resolve));
+    const began = Date.now();
+    await host!.stop();
+    host = null;
+    expect(Date.now() - began).toBeLessThan(5000);
+    spare.destroy();
   });
 });
 
@@ -157,6 +182,25 @@ describe("sharing with other devices", () => {
     // A password taken away by hand (a restored backup from before it was set, say) turns sharing off.
     host!.current().db.prepare("UPDATE user SET password_hash = ''").run();
     await host!.restart();
+    expect(host!.bound()).toBe(LOOPBACK);
+  });
+
+  it("moves to a port chosen in Settings, only one from 1024 to 65535, and says where it went", async () => {
+    const heard: number[] = [];
+    await start({ onListening: (port) => heard.push(port) });
+    const before = host!.port;
+    expect(heard).toEqual([before]);
+    const change = (port: unknown) => host!.current().app.inject({ method: "PUT", url: "/hb/api/sharing", headers: local, payload: { enabled: false, port } });
+    expect((await change(80)).statusCode).toBe(400);
+    expect((await change(70000)).statusCode).toBe(400);
+    expect((await change("41200")).statusCode).toBe(400);
+    const wanted = await freePort();
+    const moved = await change(wanted);
+    expect(moved.statusCode).toBe(200);
+    expect(moved.json()).toMatchObject({ port: wanted });
+    await until(() => host!.port === wanted, "the server to move");
+    expect(heard).toEqual([before, wanted]);
+    expect(loadSettings(join(root, "settings.json")).port).toBe(wanted);
     expect(host!.bound()).toBe(LOOPBACK);
   });
 

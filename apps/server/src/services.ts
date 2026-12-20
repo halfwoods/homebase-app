@@ -7,6 +7,10 @@ import type { ImportInput, ImportStatus } from "./imports.js";
 // The cookie the desktop app's window carries its per-launch key in.
 export const LOCAL_COOKIE = "homebase_local";
 
+// The ports Settings accepts for the desktop app: above the ones the system keeps for itself.
+export const MIN_PORT = 1024;
+export const MAX_PORT = 65535;
+
 export class ServiceError extends Error {
   constructor(
     readonly status: number,
@@ -48,7 +52,7 @@ export interface SharingStatus {
 
 export interface SharingApi {
   status(): SharingStatus;
-  set(input: { enabled: boolean; password?: string }): Promise<SharingStatus>;
+  set(input: { enabled: boolean; password?: string; port?: number }): Promise<SharingStatus>;
 }
 
 export interface AppServices {

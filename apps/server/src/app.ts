@@ -49,7 +49,7 @@ import { FileTooLargeError, getFile, isInlineType, openFile, parseRange, saveFil
 import { LinkRefused, createLinks, type FetchDeps } from "./links.js";
 import { bodyToMarkdown } from "./markdown.js";
 import { buildMcpServer, handleMcpRequest } from "./mcp.js";
-import { LOCAL_COOKIE, ServiceError, type AppServices } from "./services.js";
+import { LOCAL_COOKIE, MAX_PORT, MIN_PORT, ServiceError, type AppServices } from "./services.js";
 import { MoveCycleError, PageRuleError, TrashConflictError, backlinks, createPage, emptyTrash, getPage, homeFor, listPages, listTrash, pageAncestors, recordVisit, restorePage, searchPages, setFavorite, trashPage, updatePage } from "./pages.js";
 
 export interface AppOptions {
@@ -386,12 +386,15 @@ export async function buildApp(options: AppOptions) {
     });
 
     api.get("/hb/api/sharing", async () => service(services?.sharing).status());
-    api.put<{ Body: { enabled?: boolean; password?: string } }>("/hb/api/sharing", async (req) => {
+    api.put<{ Body: { enabled?: boolean; password?: string; port?: unknown } }>("/hb/api/sharing", async (req) => {
       const sharing = service(services?.sharing);
       requireLocal(req);
-      const { enabled, password } = req.body ?? {};
+      const { enabled, password, port } = req.body ?? {};
       if (typeof enabled !== "boolean") throw new ServiceError(400, "Say whether to turn it on or off");
-      return sharing.set({ enabled, ...(typeof password === "string" ? { password } : {}) });
+      if (port !== undefined && (typeof port !== "number" || !Number.isInteger(port) || port < MIN_PORT || port > MAX_PORT)) {
+        throw new ServiceError(400, `The port must be a whole number from ${MIN_PORT} to ${MAX_PORT}`);
+      }
+      return sharing.set({ enabled, ...(typeof password === "string" ? { password } : {}), ...(typeof port === "number" ? { port } : {}) });
     });
 
     api.get("/hb/api/home", async (req) => homeFor(db, currentUser(req)));

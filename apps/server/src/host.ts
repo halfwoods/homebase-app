@@ -35,6 +35,8 @@ export interface HostOptions {
   notionCachePaths?: string[];
   backupTiming?: { firstCheckMs?: number; checkEveryMs?: number };
   log?: (line: string) => void;
+  // Told the port each time the server starts listening, including after a restart moves it.
+  onListening?: (port: number) => void;
   // Lets tests stand in for the computer's network.
   network?: { hostname: () => string; interfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]> };
 }
@@ -42,6 +44,7 @@ export interface HostOptions {
 export const LOOPBACK = "127.0.0.1";
 const isLoopbackAddress = (address: string) => address === "localhost" || address === "::1" || address.startsWith("127.");
 export const EVERY_ADDRESS = "0.0.0.0";
+const CLOSE_GRACE_MS = 2000;
 
 // How a phone on the same network, or on the same Tailscale network, can reach this computer.
 export function sharingAddresses(port: number, hostname: string, interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>): SharingAddress[] {
@@ -153,17 +156,27 @@ export async function startHost(options: HostOptions) {
       ? {
           sharing: {
             status: sharingStatus,
-            async set({ enabled, password }) {
+            async set({ enabled, password, port: wanted }) {
               if (password !== undefined) {
                 if (password.length < MIN_PASSWORD_LENGTH) throw new ServiceError(400, `The password needs at least ${MIN_PASSWORD_LENGTH} characters`);
                 await setPasswordFor(built.db, localUser(), password);
               }
               if (enabled && !hasPassword(built.db, localUser())) throw new ServiceError(400, "Set a password first. Other devices sign in with it.");
-              settings = updateSettings(settingsPath, { sharing: enabled });
+              const moving = wanted !== undefined && wanted !== port;
+              settings = updateSettings(settingsPath, { sharing: enabled, ...(moving ? { port: wanted } : {}) });
               const target = bindAddress();
+              const next = moving ? wanted : port;
               // After answering, because the restart closes the connection this request came on, and waits for it.
-              if (target !== bound) setTimeout(() => void restart(), 50);
-              return { ...sharingStatus(), enabled: target === EVERY_ADDRESS, addresses: target === EVERY_ADDRESS ? sharingAddresses(port, network.hostname(), network.interfaces()) : [] };
+              if (target !== bound || moving) {
+                setTimeout(
+                  () =>
+                    void restart(() => {
+                      port = next;
+                    }),
+                  50,
+                );
+              }
+              return { ...sharingStatus(), enabled: target === EVERY_ADDRESS, port: next, addresses: target === EVERY_ADDRESS ? sharingAddresses(next, network.hostname(), network.interfaces()) : [] };
             },
           },
         }
@@ -221,13 +234,27 @@ export async function startHost(options: HostOptions) {
     bound = address;
     if (mode === "desktop" && settings.port !== port) settings = updateSettings(settingsPath, { port });
     instance = randomUUID();
+    options.onListening?.(port);
+  }
+
+  // Closing saves everything waiting first. A request still being answered gets a moment to finish; then every
+  // connection is cut, because Node waits for one a browser opened ahead of time, with no request on it yet, for
+  // most of a minute.
+  async function close(): Promise<void> {
+    const closing = built.app.close();
+    const cut = setTimeout(() => built.app.server.closeAllConnections(), CLOSE_GRACE_MS);
+    try {
+      await closing;
+    } finally {
+      clearTimeout(cut);
+    }
   }
 
   // Closing saves everything waiting first, so a restart loses nothing.
   function restart(between?: () => void): Promise<void> {
     return serially(async () => {
       if (stopped) return;
-      await built.app.close();
+      await close();
       between?.();
       await listen();
     });
@@ -254,7 +281,7 @@ export async function startHost(options: HostOptions) {
         stopped = true;
         await backups.stop();
         // A running import isn't waited for: its writes are transactions, so stopping part way loses nothing.
-        await built.app.close();
+        await close();
       });
     },
   };
