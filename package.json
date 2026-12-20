@@ -18,11 +18,11 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
-      "electron",
       "esbuild"
     ],
     "ignoredBuiltDependencies": [
-      "better-sqlite3"
+      "better-sqlite3",
+      "electron-winstaller"
     ]
   }
 }
