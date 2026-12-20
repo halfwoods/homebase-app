@@ -136,7 +136,7 @@ describe("sharing with other devices", () => {
     const port = host!.port;
     const on = await host!.current().app.inject({ method: "PUT", url: "/hb/api/sharing", headers: local, payload: { enabled: true, password: "a long enough password" } });
     expect(on.statusCode).toBe(200);
-    expect(on.json()).toMatchObject({ enabled: true, hasPassword: true, port });
+    expect(on.json()).toMatchObject({ enabled: true, hasPassword: true, port, restarting: true });
     expect(on.json().addresses.map((address: { url: string }) => address.url)).toEqual([`http://Garden-Laptop.local:${port}`, `http://192.168.1.20:${port}`]);
     await until(() => host!.bound() === EVERY_ADDRESS, "the server to listen on the network");
     expect(host!.port).toBe(port);
@@ -166,7 +166,7 @@ describe("sharing with other devices", () => {
     expect((await app.inject({ method: "PUT", url: "/hb/api/sharing", ...signedIn, payload: { enabled: false } })).statusCode).toBe(403);
 
     const off = await host!.current().app.inject({ method: "PUT", url: "/hb/api/sharing", headers: local, payload: { enabled: false } });
-    expect(off.json()).toMatchObject({ enabled: false, addresses: [] });
+    expect(off.json()).toMatchObject({ enabled: false, addresses: [], restarting: true });
     await until(() => host!.bound() === LOOPBACK, "the server to go back to this computer");
     expect(host!.port).toBe(port);
     expect(loadSettings(join(root, "settings.json")).sharing).toBe(false);
@@ -194,10 +194,12 @@ describe("sharing with other devices", () => {
     expect((await change(80)).statusCode).toBe(400);
     expect((await change(70000)).statusCode).toBe(400);
     expect((await change("41200")).statusCode).toBe(400);
+    // The port it's on already needs no restart.
+    expect((await change(before)).json()).toMatchObject({ port: before, restarting: false });
     const wanted = await freePort();
     const moved = await change(wanted);
     expect(moved.statusCode).toBe(200);
-    expect(moved.json()).toMatchObject({ port: wanted });
+    expect(moved.json()).toMatchObject({ port: wanted, restarting: true });
     await until(() => host!.port === wanted, "the server to move");
     expect(heard).toEqual([before, wanted]);
     expect(loadSettings(join(root, "settings.json")).port).toBe(wanted);

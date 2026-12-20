@@ -229,6 +229,11 @@ export interface SharingStatus {
   addresses: { label: string; url: string }[];
 }
 
+// Turning sharing on or off, or moving the port, restarts the server just after it answers.
+export interface SharingChange extends SharingStatus {
+  restarting: boolean;
+}
+
 export interface Revision {
   id: number;
   title: string;
@@ -362,7 +367,7 @@ export const api = {
   restoreBackup: (name: string) => request<{ ok: boolean }>("/hb/api/backups/restore", send("POST", { name, confirm: "restore" })),
   sharing: () => request<SharingStatus>("/hb/api/sharing"),
   setSharing: (enabled: boolean, password?: string, port?: number) =>
-    request<SharingStatus>("/hb/api/sharing", send("PUT", { enabled, ...(password === undefined ? {} : { password }), ...(port === undefined ? {} : { port }) })),
+    request<SharingChange>("/hb/api/sharing", send("PUT", { enabled, ...(password === undefined ? {} : { password }), ...(port === undefined ? {} : { port }) })),
   setup: (email: string, password: string) => request("/hb/api/setup", send("POST", { email, password })),
   login: (email: string, password: string) => request("/hb/api/login", send("POST", { email, password })),
   logout: () => request("/hb/api/logout", send("POST")),

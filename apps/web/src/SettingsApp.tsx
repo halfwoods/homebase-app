@@ -12,17 +12,22 @@ const RESTART_POLL_MS = 500;
 
 const sizeOf = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
-// After a restore or a change of sharing, the server restarts. The page reloads once it's back.
-async function reloadWhenBack(before: string | null): Promise<void> {
+// After a restore or a change of sharing, the server restarts. Until it's back it refuses everything.
+async function untilBack(before: string | null): Promise<void> {
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, RESTART_POLL_MS));
     try {
       const { instance } = await api.appInfo();
-      if (instance && instance !== before) break;
+      if (instance && instance !== before) return;
     } catch {
       // Still restarting.
     }
   }
+}
+
+// The page reloads once it's back.
+async function reloadWhenBack(before: string | null): Promise<void> {
+  await untilBack(before);
   location.reload();
 }
 
@@ -244,10 +249,17 @@ function Devices({ onError }: { onError: (message: string) => void }) {
 
   if (!status) return null;
 
+  // A change that restarts the server is only done once it's back, so the next one isn't refused.
+  const save = async (enabled: boolean, password?: string, port?: number): Promise<SharingStatus> => {
+    const { instance } = await api.appInfo();
+    const next = await api.setSharing(enabled, password, port);
+    if (next.restarting) await untilBack(instance);
+    return next;
+  };
+
   const change = (enabled: boolean, password?: string) => {
     setBusy(true);
-    api
-      .setSharing(enabled, password)
+    save(enabled, password)
       .then(
         (next) => {
           setStatus(next);
@@ -266,8 +278,7 @@ function Devices({ onError }: { onError: (message: string) => void }) {
     event.preventDefault();
     const port = Number(portDraft);
     setBusy(true);
-    api
-      .setSharing(status.enabled, undefined, port)
+    save(status.enabled, undefined, port)
       .then(
         (next) => {
           setStatus(next);

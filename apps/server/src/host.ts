@@ -166,8 +166,9 @@ export async function startHost(options: HostOptions) {
               settings = updateSettings(settingsPath, { sharing: enabled, ...(moving ? { port: wanted } : {}) });
               const target = bindAddress();
               const next = moving ? wanted : port;
+              const restarting = target !== bound || moving;
               // After answering, because the restart closes the connection this request came on, and waits for it.
-              if (target !== bound || moving) {
+              if (restarting) {
                 setTimeout(
                   () =>
                     void restart(() => {
@@ -176,7 +177,7 @@ export async function startHost(options: HostOptions) {
                   50,
                 );
               }
-              return { ...sharingStatus(), enabled: target === EVERY_ADDRESS, port: next, addresses: target === EVERY_ADDRESS ? sharingAddresses(next, network.hostname(), network.interfaces()) : [] };
+              return { ...sharingStatus(), enabled: target === EVERY_ADDRESS, port: next, addresses: target === EVERY_ADDRESS ? sharingAddresses(next, network.hostname(), network.interfaces()) : [], restarting };
             },
           },
         }

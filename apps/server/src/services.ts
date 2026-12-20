@@ -50,9 +50,14 @@ export interface SharingStatus {
   addresses: SharingAddress[];
 }
 
+// A change that turns sharing on or off, or moves the port, restarts the server just after answering.
+export interface SharingChange extends SharingStatus {
+  restarting: boolean;
+}
+
 export interface SharingApi {
   status(): SharingStatus;
-  set(input: { enabled: boolean; password?: string; port?: number }): Promise<SharingStatus>;
+  set(input: { enabled: boolean; password?: string; port?: number }): Promise<SharingChange>;
 }
 
 export interface AppServices {
