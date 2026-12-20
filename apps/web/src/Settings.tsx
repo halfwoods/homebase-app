@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Page, type SidebarSection, type TokenInfo, type TokenScope } from "./api";
 import { ConnectionStatus } from "./Home";
+import { docUrl } from "./links";
 import { AppSettings } from "./SettingsApp";
 
-const KINDS: { scope: TokenScope; label: string; about: string }[] = [
-  { scope: "capture", label: "Quick capture", about: "Lets a phone shortcut or other tool add to your inbox, and do nothing else. The steps are in docs/quick-capture.md." },
+const KINDS: { scope: TokenScope; label: string; about: string; guide?: string }[] = [
+  { scope: "capture", label: "Quick capture", about: "Lets a phone shortcut or other tool add to your inbox, and do nothing else.", guide: docUrl("quick-capture") },
   { scope: "calendar", label: "Calendar feed", about: "A read-only address Apple Calendar can subscribe to, showing everything with a due date." },
-  { scope: "api", label: "Claude connector", about: "Lets Claude Code or another MCP client that can reach this address read, search, create and update pages and rows. It can't delete anything for good." },
+  { scope: "api", label: "Claude connector", about: "Lets Claude Code or another MCP client that can reach this address read, search, create and update pages and rows. It can't delete anything for good.", guide: docUrl("claude-connector") },
 ];
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -39,7 +40,12 @@ function NewSecret({ scope, token, onClose }: { scope: TokenScope; token: string
       )}
       {scope === "api" && (
         <>
-          <p>To connect Claude Code, run this in Terminal. More steps are in docs/claude-connector.md.</p>
+          <p>
+            To connect Claude Code, run this in Terminal.{" "}
+            <a href={docUrl("claude-connector")} target="_blank" rel="noreferrer">
+              More steps
+            </a>
+          </p>
           <code>{command}</code>
         </>
       )}
@@ -128,11 +134,21 @@ function Connections({ onError }: { onError: (message: string) => void }) {
       <h2>Connections</h2>
       <p className="settings-note">Each of these works only from devices that can reach this address. They don't expire: each one works until you revoke it, which stops it straight away.</p>
       <ul className="settings-kinds">
-        {KINDS.map(({ scope, label, about }) => (
+        {KINDS.map(({ scope, label, about, guide }) => (
           <li key={scope}>
             <div>
               <strong>{label}</strong>
-              <small>{about}</small>
+              <small>
+                {about}
+                {guide && (
+                  <>
+                    {" "}
+                    <a href={guide} target="_blank" rel="noreferrer">
+                      How to set it up
+                    </a>
+                  </>
+                )}
+              </small>
               {tokens && <KindStatus tokens={tokens.filter((token) => token.scope === scope)} />}
             </div>
             <button type="button" className="secondary" disabled={making !== null} onClick={() => create(scope, label)}>

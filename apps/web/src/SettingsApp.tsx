@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, api, type BackupInfo, type BackupStatus, type SharingStatus } from "./api";
 import { desktop, type UpdateState } from "./desktop";
+import { docUrl } from "./links";
 import { ImportNotion } from "./Welcome";
 
 const whenExactly = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -288,7 +289,11 @@ function Devices({ onError }: { onError: (message: string) => void }) {
               <strong>Away from home:</strong> install Tailscale (free for personal use) on this computer and on your phone, signed in to the same account. The Tailscale address above then works from anywhere. Running <code>tailscale serve --bg {status.port}</code> on this computer also gives Homebase a private HTTPS address.
             </p>
             <p>
-              <strong>Over plain http</strong>, as these addresses are, a phone can't keep Homebase for offline use or add it to its Home Screen as an app, and anyone else on the same Wi-Fi could read what's sent. Tailscale's HTTPS address fixes both. A domain of your own with HTTPS, or a small server, also works. See the self-hosting guide.
+              <strong>Over plain http</strong>, as these addresses are, a phone can't keep Homebase for offline use or add it to its Home Screen as an app, and anyone else on the same Wi-Fi could read what's sent. Tailscale's HTTPS address fixes both. A domain of your own with HTTPS, or a small server, also works.{" "}
+              <a href={docUrl("self-hosting")} target="_blank" rel="noreferrer">
+                The guide
+              </a>{" "}
+              has the steps.
             </p>
           </div>
           {local && (
