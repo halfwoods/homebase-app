@@ -32,6 +32,8 @@ Windows and Linux builds aren't signed. Windows shows a SmartScreen warning the 
 
 ## Making a release
 
+First check the **Desktop app** workflow passed on the commit you're releasing. It builds the Mac and Windows installers, installs them, and uses the installed app. It runs by itself when something that affects the packed app changes, and can be started by hand from the **Actions** tab. Its builds aren't signed or published.
+
 1. Set `"version"` in the root `package.json`, for example `0.2.0`, and commit.
 2. Tag that commit with the same version and push the tag:
 
