@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -73,6 +73,8 @@ export async function launch(userData: string): Promise<Running> {
 // Quits the way the system asks an app to, then waits for it to finish saving and close.
 export async function quit(running: Running): Promise<number | null> {
   await running.browser.close().catch(() => undefined);
-  running.child.kill("SIGTERM");
+  // Windows has no such signal, and Node ends the process outright instead. Without /F, taskkill asks the window to close.
+  if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(running.child.pid)]);
+  else running.child.kill("SIGTERM");
   return running.exited;
 }
