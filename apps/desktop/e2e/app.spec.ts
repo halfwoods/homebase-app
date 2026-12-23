@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -93,4 +93,20 @@ test("shares with other devices behind a password, and follows a new port", asyn
   await page.getByRole("region", { name: "Other devices" }).getByRole("button", { name: "Turn off" }).click();
   await expect(page.getByRole("region", { name: "Other devices" })).toContainText("Off. Homebase only answers this computer.");
   expect(await quit(running)).toBe(0);
+});
+
+test("contacts nothing outside this computer when it opens", async () => {
+  const userData = mkdtempSync(join(tmpdir(), "homebase-app-"));
+  const log = join(userData, "network.json");
+  // Chromium's own record of every request, including ones it makes without the page asking.
+  const running = await launch(userData, [`--log-net-log=${log}`]);
+  await running.page.getByRole("button", { name: "Start fresh" }).click();
+  await expect(today(running.page)).toBeVisible();
+  // What Chromium does by itself starts a moment after the window opens.
+  await running.page.waitForTimeout(3000);
+  expect(await quit(running)).toBe(0);
+
+  const hosts = [...readFileSync(log, "utf8").matchAll(/"url":"(?:https?|wss?):\/\/([^/:"]+)/g)].map((match) => match[1]);
+  expect(hosts).toContain("127.0.0.1");
+  expect([...new Set(hosts)]).toEqual(["127.0.0.1"]);
 });

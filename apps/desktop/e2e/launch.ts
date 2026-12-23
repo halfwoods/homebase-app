@@ -27,12 +27,12 @@ function command(): { file: string; args: string[] } {
 // What every app started in this run printed, so a failing test can show it.
 export const started: (() => string)[] = [];
 
-export function start(userData: string, extra: NodeJS.ProcessEnv = {}): { child: ChildProcess; output: () => string; exited: Promise<number | null> } {
+export function start(userData: string, extra: string[] = []): { child: ChildProcess; output: () => string; exited: Promise<number | null> } {
   const { file, args } = command();
-  const env: NodeJS.ProcessEnv = { ...process.env, HOMEBASE_USER_DATA: userData, HOMEBASE_NO_UPDATES: "1", ...extra };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOMEBASE_USER_DATA: userData, HOMEBASE_NO_UPDATES: "1" };
   delete env.NODE_OPTIONS;
   delete env.ELECTRON_RUN_AS_NODE;
-  const child = spawn(file, [...args, "--remote-debugging-port=0"], { env, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(file, [...args, "--remote-debugging-port=0", ...extra], { env, stdio: ["ignore", "pipe", "pipe"] });
   let text = "";
   child.stdout?.on("data", (chunk: Buffer) => (text += chunk.toString()));
   child.stderr?.on("data", (chunk: Buffer) => (text += chunk.toString()));
@@ -43,9 +43,9 @@ export function start(userData: string, extra: NodeJS.ProcessEnv = {}): { child:
 
 // Starts the app and connects to its window through the remote debugging port, which works the same for the staged
 // app and a packed one.
-export async function launch(userData: string): Promise<Running> {
+export async function launch(userData: string, extra: string[] = []): Promise<Running> {
   rmSync(join(userData, "DevToolsActivePort"), { force: true });
-  const { child, output, exited } = start(userData);
+  const { child, output, exited } = start(userData, extra);
   const portFile = join(userData, "DevToolsActivePort");
   const deadline = Date.now() + 60_000;
   // Connecting while the window is still being made can leave it paused for a debugger, so wait until it has loaded.

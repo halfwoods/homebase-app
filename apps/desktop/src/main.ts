@@ -346,7 +346,9 @@ if (!app.requestSingleInstanceLock()) {
     app.setAboutPanelOptions({ applicationName: PRODUCT, applicationVersion: app.getVersion(), copyright: `${config.publisher}. Free software under the GNU GPL, version 3 or later.`, website: REPOSITORY_URL });
     Menu.setApplicationMenu(buildMenu());
     listen();
-    // Off for the whole session too, not just the window, or Electron still downloads dictionaries at startup.
+    // Off for the whole session too, not just the window. The session starts out wanting a dictionary for the system's
+    // language, and turning it off doesn't stop a download from Google that's already on its way, so ask for none first.
+    if (!isMac) session.defaultSession.setSpellCheckerLanguages([]);
     session.defaultSession.setSpellCheckerEnabled(isMac);
     // Clipboard writes for copy buttons, and nothing else: no camera, microphone, location or notifications.
     session.defaultSession.setPermissionRequestHandler((_contents, permission, done) => done(permission === "clipboard-sanitized-write" || permission === "fullscreen"));
