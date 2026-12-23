@@ -16,7 +16,7 @@ on:
       - "scripts/**"
       - ".github/workflows/desktop.yml"
   push:
-    branches: [main, claude/dazzling-faraday-42k8ib]
+    branches: [main]
     paths: *paths
 
 permissions:
@@ -75,7 +75,7 @@ jobs:
           if (-not (Test-Path $app)) { throw "The installer didn't put Homebase at $app" }
           "HOMEBASE_APP_EXECUTABLE=$app" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - name: Open the installed app and use it
-        run: pnpm --filter ./apps/desktop test:app ${{ runner.os == 'macOS' && '--repeat-each=6' || '' }}
+        run: pnpm --filter ./apps/desktop test:app
       - name: Keep the results
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
