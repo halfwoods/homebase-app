@@ -70,11 +70,23 @@ export async function launch(userData: string): Promise<Running> {
   return { child, browser, page, output, exited };
 }
 
+// Waits for a copy of the app to close by itself. Says what it printed if it doesn't, rather than waiting forever.
+export async function closes(app: { exited: Promise<number | null>; output: () => string; child: ChildProcess }, what: string): Promise<number | null> {
+  let timer: NodeJS.Timeout | undefined;
+  const tooLong = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      app.child.kill("SIGKILL");
+      reject(new Error(`${what} didn't close within 30 seconds:\n${app.output()}`));
+    }, 30_000);
+  });
+  return Promise.race([app.exited, tooLong]).finally(() => clearTimeout(timer));
+}
+
 // Quits the way the system asks an app to, then waits for it to finish saving and close.
 export async function quit(running: Running): Promise<number | null> {
   await running.browser.close().catch(() => undefined);
   // Windows has no such signal, and Node ends the process outright instead. Without /F, taskkill asks the window to close.
   if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(running.child.pid)]);
   else running.child.kill("SIGTERM");
-  return running.exited;
+  return closes(running, "The app");
 }

@@ -6,13 +6,14 @@ import { CHECK_EVERY_MS, appPaths, isOwnPage, loadDesktopSettings, opensInBrowse
 
 describe("paths", () => {
   it("keeps everything inside the app-data folder", () => {
-    const paths = appPaths("/data/Homebase");
+    const folder = join("data", "Homebase");
+    const paths = appPaths(folder);
     expect(paths).toEqual({
-      dataDir: "/data/Homebase/Data",
-      backups: "/data/Homebase/Backups",
-      settings: "/data/Homebase/settings.json",
-      desktopSettings: "/data/Homebase/desktop.json",
-      importWork: "/data/Homebase/Import",
+      dataDir: join(folder, "Data"),
+      backups: join(folder, "Backups"),
+      settings: join(folder, "settings.json"),
+      desktopSettings: join(folder, "desktop.json"),
+      importWork: join(folder, "Import"),
     });
   });
 });

@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { launch, quit, start, started } from "./launch.js";
+import { closes, launch, quit, start, started } from "./launch.js";
 
 const today = (page: import("@playwright/test").Page) => page.getByRole("heading", { name: "Today", exact: true, level: 1 });
 
@@ -31,7 +31,7 @@ test("opens without signing in, keeps a page across a restart, and backs up and 
 
   // Only one copy runs: a second launch hands over to the first and leaves.
   const second = start(userData);
-  expect(await second.exited).toBe(0);
+  expect(await closes(second, "The second copy")).toBe(0);
   expect(running.child.exitCode).toBeNull();
 
   // Quitting straight after typing still keeps what was typed.
