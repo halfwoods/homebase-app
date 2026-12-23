@@ -59,8 +59,6 @@ export function PageView({ page, pages, ancestors, favorite, onPatch, onOpenPage
   const editorHandle = useRef<EditorHandle | null>(null);
 
   useEffect(() => {
-    setTitle(page.title);
-    setRevisions(null);
     let current = true;
     api.backlinks(page.id).then((found) => current && setBacklinks(found), () => current && setBacklinks([]));
     if (page.database_id) api.usedIn(page.id).then((found) => current && setUsedIn(found), () => current && setUsedIn([]));
@@ -68,7 +66,8 @@ export function PageView({ page, pages, ancestors, favorite, onPatch, onOpenPage
     return () => {
       current = false;
     };
-    // Only a change of page resets this state; the title echoing back from a save must not overwrite typing.
+    // Each page gets a view of its own (its key in App), so the title and history start out right. Setting the title
+    // again here would wipe a letter typed as soon as the page opened.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page.id]);
 

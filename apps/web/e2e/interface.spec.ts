@@ -935,3 +935,20 @@ test("a row in a database inside a page opens its menu on right-click", async ({
   await expect(menu).toContainText("Inline task");
   await expect(menu.getByRole("button", { name: "Duplicate" })).toBeVisible();
 });
+
+test("the first letter typed into a new page's title is kept, however soon it comes", async ({ page }) => {
+  // Types the moment the title takes focus, which is what someone quick manages on a busy computer.
+  await page.addInitScript(() => {
+    let typed = false;
+    addEventListener("focusin", (event) => {
+      if (typed || !(event.target instanceof HTMLTextAreaElement) || event.target.className !== "page-title") return;
+      typed = true;
+      queueMicrotask(() => document.execCommand("insertText", false, "T"));
+    });
+  });
+  await signIn(page);
+  await page.getByRole("button", { name: "+ New page" }).click();
+  await expect(page.getByLabel("Page title")).toBeFocused();
+  await page.keyboard.type("asks");
+  await expect(page.getByLabel("Page title")).toHaveValue("Tasks");
+});
