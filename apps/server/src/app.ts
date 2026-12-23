@@ -184,8 +184,10 @@ export async function buildApp(options: AppOptions) {
 
   const wss = new WebSocketServer({ noServer: true });
   app.server.on("upgrade", (req: IncomingMessage, socket: Socket, head: Buffer) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
-    if (url.pathname !== "/hb/collab" || !sameOrigin(req) || !userFor(req)) {
+    // Some addresses, such as "//", can't be read at all. Nothing catches an error thrown here, so one would stop the
+    // whole server, and this runs before anyone has signed in.
+    const url = URL.parse(req.url ?? "/", "http://localhost");
+    if (url?.pathname !== "/hb/collab" || !sameOrigin(req) || !userFor(req)) {
       socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
       socket.destroy();
       return;

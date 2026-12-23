@@ -1,6 +1,7 @@
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -107,6 +108,24 @@ describe("auth", () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(realNow + 16 * 60 * 1000);
     expect(await attempt("correct horse battery")).toBe(200);
     clock.mockRestore();
+  });
+
+  // Anything that can reach the port can send this, a web page included, and nobody has signed in yet.
+  it.each(["//", "///", "http://[", "//hb/collab"])("refuses a WebSocket asked for at %s, and keeps running", async (target) => {
+    await built.app.listen({ host: "127.0.0.1", port: 0 });
+    const { port } = built.app.server.address() as { port: number };
+    const answer = await new Promise<string>((resolve, reject) => {
+      let text = "";
+      const socket = connect(port, "127.0.0.1", () => {
+        socket.write(`GET ${target} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+      });
+      socket.setTimeout(1000, () => socket.destroy(new Error("The server never answered")));
+      socket.on("data", (chunk) => (text += chunk.toString()));
+      socket.on("error", reject);
+      socket.on("close", () => resolve(text));
+    });
+    expect(answer).toMatch(/^HTTP\/1\.1 401 /);
+    expect((await fetch(`http://127.0.0.1:${port}/hb/api/app`)).status).toBe(200);
   });
 
   it("only upgrades WebSockets with a session and a matching origin", async () => {
