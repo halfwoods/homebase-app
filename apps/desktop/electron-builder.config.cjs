@@ -44,7 +44,7 @@ module.exports = {
     entitlements: "build/entitlements.mac.plist",
     entitlementsInherit: "build/entitlements.mac.plist",
     notarize,
-    minimumSystemVersion: "12.0",
+    minimumSystemVersion: "13.0",
     darkModeSupport: true,
     extendInfo: {
       NSLocalNetworkUsageDescription: "Homebase only uses your local network if you turn on Settings → Devices, so your phone and other computers can open your pages.",
@@ -62,6 +62,8 @@ module.exports = {
     allowToChangeInstallationDirectory: true,
     deleteAppDataOnUninstall: false,
   },
+  // The default AppImage format needs libfuse2, which recent Ubuntu doesn't install. This one carries what it needs.
+  toolsets: { appimage: "1.0.3" },
   linux: {
     target: [{ target: "AppImage", arch: ["x64"] }],
     icon: "build/icons",

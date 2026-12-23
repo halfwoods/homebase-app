@@ -64,6 +64,6 @@ export function shippedPackages(root) {
 export function thirdPartyLicences(root) {
   const line = "-".repeat(80);
   const packages = shippedPackages(root).map(({ name, version, licence, text }) => `${line}\n${name} ${version} (${licence})\n${line}\n\n${text}\n`);
-  const own = readFileSync(join(root, "LICENSE"), "utf8").trim();
+  const own = readFileSync(join(root, "LICENSE"), "utf8").replace(/^\n+/, "").trimEnd();
   return `Homebase's own licence comes first, then those of the open-source packages it includes.\nThe desktop app is also built on Electron and Chromium, whose licences come with it as separate files.\n\n${line}\nHomebase (GPL-3.0-or-later)\n${line}\n\n${own}\n\n${packages.join("\n")}`;
 }
