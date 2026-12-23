@@ -14,7 +14,7 @@
     "@fastify/compress": "^9.3.0",
     "@fastify/cookie": "^11.1.5",
     "@fastify/multipart": "^10.1.6",
-    "@fastify/static": "^10.1.8",
+    "@fastify/static": "^11.0.0",
     "@hocuspocus/server": "^4.8.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "better-sqlite3": "^13.0.3",
