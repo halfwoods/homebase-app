@@ -75,6 +75,8 @@ jobs:
           if (-not (Test-Path $app)) { throw "The installer didn't put Homebase at $app" }
           "HOMEBASE_APP_EXECUTABLE=$app" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - name: Open the installed app and use it
+        env:
+          DEBUG: pw:api
         run: pnpm --filter ./apps/desktop test:app
       - name: Keep the results
         if: failure()

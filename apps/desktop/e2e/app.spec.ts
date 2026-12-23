@@ -6,11 +6,15 @@ import { closes, launch, quit, start, started } from "./launch.js";
 
 const today = (page: import("@playwright/test").Page) => page.getByRole("heading", { name: "Today", exact: true, level: 1 });
 
-// A failing test keeps what each app it started printed, which includes the app's log, next to its other results.
+// A failing test keeps what each app it started printed, which includes the app's log, next to its other results. In CI
+// it's in the job's log too.
 test.afterEach(({}, testInfo) => {
   const outputs = started.splice(0);
   if (testInfo.status === testInfo.expectedStatus) return;
-  outputs.forEach((output, index) => writeFileSync(testInfo.outputPath(`app-${index + 1}-output.txt`), output()));
+  outputs.forEach((output, index) => {
+    writeFileSync(testInfo.outputPath(`app-${index + 1}-output.txt`), output());
+    if (process.env.CI) console.log(`App ${index + 1} printed:\n${output()}`);
+  });
 });
 
 test("opens without signing in, keeps a page across a restart, and backs up and restores", async () => {
