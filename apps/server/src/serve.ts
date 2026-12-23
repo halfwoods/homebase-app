@@ -8,6 +8,9 @@ import { VERSION } from "./version.js";
 // The headless server, for running Homebase on another computer so phones and laptops can reach it. See
 // docs/self-hosting.md. It listens on loopback unless HOMEBASE_HOST says otherwise.
 
+// Notes and the password's hash are for this user's eyes, whatever the system's default for new files is.
+process.umask(0o077);
+
 const here = dirname(fileURLToPath(import.meta.url));
 
 function stopOnConfigError(error: unknown): never {

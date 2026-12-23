@@ -231,15 +231,35 @@ export interface PreviewFields {
   image: string | null;
 }
 
+// These look for each end once and stop when there isn't one. A single pattern for the whole tag would search the rest
+// of the page again from every unclosed "<meta", and a page made of those would hold up the server for minutes.
+function* tagsIn(html: string, start: RegExp): Generator<string> {
+  for (let found = start.exec(html); found; found = start.exec(html)) {
+    const end = html.indexOf(">", start.lastIndex);
+    if (end === -1) return;
+    yield html.slice(found.index, end + 1);
+    start.lastIndex = end + 1;
+  }
+}
+
+function titleIn(html: string): string | undefined {
+  const start = html.search(/<title/i);
+  const opened = start === -1 ? -1 : html.indexOf(">", start);
+  if (opened === -1) return undefined;
+  const rest = html.slice(opened + 1);
+  const end = rest.search(/<\/title>/i);
+  return end === -1 ? undefined : rest.slice(0, end);
+}
+
 export function readPreview(html: string, pageUrl: string): PreviewFields {
   const meta = new Map<string, string>();
   // The whole page, because some sites, YouTube among them, put these after a megabyte of script.
-  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+  for (const tag of tagsIn(html, /<meta\b/gi)) {
     const name = /\b(?:property|name)\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1]?.toLowerCase();
     const content = /\bcontent\s*=\s*"([^"]*)"|\bcontent\s*=\s*'([^']*)'/i.exec(tag);
     if (name && content && !meta.has(name)) meta.set(name, content[1] ?? content[2] ?? "");
   }
-  const titleTag = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
+  const titleTag = titleIn(html);
   let image: string | null = null;
   const imageUrl = meta.get("og:image") ?? meta.get("twitter:image");
   if (imageUrl) {

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { hostname as osHostname, networkInterfaces as osNetworkInterfaces, type NetworkInterfaceInfo } from "node:os";
 import { buildApp } from "./app.js";
 import { MIN_PASSWORD_LENGTH, createUser, ensureLocalUser, hasPassword, setPassword, setPasswordFor, verifyPassword } from "./auth.js";
-import { restoreInPlace } from "./backup.js";
+import { RESTORE_SCRATCH, removeBackupScratch, restoreInPlace } from "./backup.js";
 import { createBackupService } from "./backups.js";
 import { ConfigError } from "./config.js";
 import { createImportService } from "./imports.js";
@@ -262,6 +262,7 @@ export async function startHost(options: HostOptions) {
   }
 
   await listen();
+  removeBackupScratch(dataDir, RESTORE_SCRATCH);
   backups.start();
 
   return {

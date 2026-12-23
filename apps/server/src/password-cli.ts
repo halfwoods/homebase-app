@@ -75,4 +75,4 @@ if (!changed) {
   console.error(`No account uses the email "${email}". It must match exactly, capitals included. Nothing was changed.`);
   process.exit(1);
 }
-console.log(`Password changed for ${email}. Sign in with it now; anything already signed in stays signed in.`);
+console.log(`Password changed for ${email}. Every device has been signed out, so sign in again with the new one.`);

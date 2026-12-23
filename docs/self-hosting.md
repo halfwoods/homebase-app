@@ -23,7 +23,7 @@ That's it while you're on the same Wi-Fi. Some things to know:
 - **If the computer's firewall is on**, macOS or Windows asks the first time whether Homebase may accept incoming connections. Allow it, or other devices can't reach it.
 - **Plain http isn't encrypted.** Anyone else on the same Wi-Fi could read what's sent between your phone and the computer. That's fine on your own home network and not on a café's.
 - **Over plain http your phone can't keep Homebase for offline use, and adding it to the Home Screen gives a bookmark, not an app.** Browsers only allow those over HTTPS. Tailscale below gives you HTTPS for free.
-- **Turning it off** takes effect straight away: Homebase goes back to answering only this computer. The password stays set for next time, and **Change password** replaces it. Five wrong passwords in a row pause sign-in for 15 minutes.
+- **Turning it off** takes effect straight away: Homebase goes back to answering only this computer. The password stays set for next time, and **Change password** replaces it and signs out every other device. Five wrong passwords in a row pause sign-in for 15 minutes.
 
 ## Away from home, with Tailscale (free)
 
@@ -103,7 +103,7 @@ To set or change a password from a terminal instead, with the server stopped:
 HOMEBASE_DATA=$HOME/homebase-data node apps/server/dist/password-cli.js you@example.com
 ```
 
-It asks for the password at a hidden prompt.
+It asks for the password at a hidden prompt, and signs out every device.
 
 ### HTTPS with your own domain
 

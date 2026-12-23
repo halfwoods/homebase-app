@@ -1,6 +1,6 @@
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -95,6 +95,45 @@ describe("auth", () => {
       built.app.inject({ method: "POST", url: "/hb/api/login", payload: { email: "owner@example.test", password } }).then((r) => r.statusCode);
     expect(await login("correct horse battery")).toBe(401);
     expect(await login("a brand new password")).toBe(200);
+  });
+
+  it("signs out every device when the password changes", async () => {
+    const headers = await signIn();
+    expect((await built.app.inject({ url: "/hb/api/pages", headers })).statusCode).toBe(200);
+    await setPassword(built.db, "owner@example.test", "a brand new password");
+    expect((await built.app.inject({ url: "/hb/api/pages", headers })).statusCode).toBe(401);
+  });
+
+  it("refuses a sign-in whose password was changed while it was being checked", async () => {
+    await signIn();
+    const prepare = built.db.prepare.bind(built.db);
+    vi.spyOn(built.db, "prepare").mockImplementation((sql: string) => {
+      // Runs once the sign-in has read the old password and is waiting on the check.
+      if (sql.startsWith("SELECT id, password_hash")) queueMicrotask(() => prepare("UPDATE user SET password_hash = 'changed:meanwhile'").run());
+      return prepare(sql);
+    });
+    const res = await built.app.inject({ method: "POST", url: "/hb/api/login", payload: { email: "owner@example.test", password: "correct horse battery" } });
+    expect(res.statusCode).toBe(401);
+    expect(res.cookies).toEqual([]);
+  });
+
+  it("checks only a few guesses when many arrive at once", async () => {
+    await signIn();
+    const guesses = [...Array.from({ length: 30 }, (_, n) => `wrong password ${n}`), "correct horse battery"];
+    const answers = await Promise.all(
+      guesses.map((password) => built.app.inject({ method: "POST", url: "/hb/api/login", payload: { email: "owner@example.test", password } }).then((r) => r.statusCode)),
+    );
+    expect(answers.filter((status) => status === 401)).toHaveLength(5);
+    expect(answers.filter((status) => status === 429)).toHaveLength(26);
+  });
+
+  it("makes the account only from this computer, not for a website borrowing its address or through a proxy", async () => {
+    const setup = (headers: Record<string, string>) =>
+      built.app.inject({ method: "POST", url: "/hb/api/setup", headers, payload: { email: "owner@example.test", password: "correct horse battery" } }).then((r) => r.statusCode);
+    expect(await setup({ host: "rebind.example:3100", origin: "http://rebind.example:3100" })).toBe(403);
+    expect(await setup({ host: "127.0.0.1.rebind.example:3100" })).toBe(403);
+    expect(await setup({ host: "127.0.0.1:3100", "x-forwarded-for": "203.0.113.9" })).toBe(403);
+    expect(await setup({ host: "127.0.0.1:3100", origin: "http://127.0.0.1:3100" })).toBe(200);
   });
 
   it("locks sign-in after repeated failures, even for the right password, then recovers", async () => {
@@ -310,6 +349,32 @@ describe("live sync", () => {
     built = await buildApp({ dataDir });
   });
 
+  it("cuts off an open page soon after its device is signed out", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { cookie } = await signIn();
+      const page = createPage(built.db, { title: "Left open" });
+      await built.app.listen({ host: "127.0.0.1", port: 0 });
+      const { port } = built.app.server.address() as { port: number };
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/hb/collab?page=${page.id}`, { headers: { cookie: cookie! } });
+      await new Promise((resolve) => socket.once("open", resolve));
+      let closed = false;
+      socket.once("close", () => (closed = true));
+      const beat = async () => {
+        const pinged = new Promise((resolve) => socket.once("ping", resolve));
+        vi.advanceTimersByTime(15_000);
+        await Promise.race([pinged, new Promise((resolve) => socket.once("close", resolve))]);
+      };
+      await beat();
+      expect(closed).toBe(false);
+      await setPassword(built.db, "owner@example.test", "a brand new password");
+      await beat();
+      expect(closed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("exits cleanly on a stop signal with a browser connected, and keeps the last edit", async () => {
     const data = mkdtempSync(join(tmpdir(), "homebase-signal-"));
     const server = spawn(process.execPath, ["--import", "tsx", join(import.meta.dirname, "serve.ts")], {
@@ -325,6 +390,8 @@ describe("live sync", () => {
         server.once("exit", () => reject(new Error("server exited early")));
       });
       const port = Number(new URL(address).port);
+      // Only this user can read the notes, except on Windows, which has no such permissions.
+      if (process.platform !== "win32") expect(statSync(join(data, "homebase.db")).mode & 0o077).toBe(0);
       const setup = await fetch(`${address}/hb/api/setup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "owner@example.test", password: "correct horse battery" }) });
       const cookie = setup.headers.get("set-cookie")!.split(";")[0]!;
       const created = await fetch(`${address}/hb/api/pages`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ title: "Signal" }) });

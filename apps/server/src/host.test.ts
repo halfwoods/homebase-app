@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -250,6 +250,13 @@ describe("backups and restore", () => {
     expect(after.backups[1].name).toBe(name);
     // Still signed in from the window after the restore.
     expect((await app().inject({ url: "/hb/api/pages", headers: local })).statusCode).toBe(200);
+  });
+
+  it("clears what an interrupted restore left when it starts, and leaves a backup being made alone", async () => {
+    mkdirSync(join(root, "data", ".backup-restore-abc123"), { recursive: true });
+    mkdirSync(join(root, "data", ".backup-def456"));
+    await start();
+    expect(readdirSync(join(root, "data")).filter((name) => name.startsWith(".backup-"))).toEqual([".backup-def456"]);
   });
 
   it("changes the backup folder only from the computer itself, and only to a full path", async () => {

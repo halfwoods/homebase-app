@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "./app.js";
-import { createBackup, listBackups, planRotation, pruneBackupFiles, restoreInPlace, snapshotName } from "./backup.js";
+import { createSession, createUser, ensureLocalUser, onlyUser, sessionUser, setPassword, verifyPassword } from "./auth.js";
+import { createBackup, listBackups, planRotation, pruneBackupFiles, restoreBackup, restoreInPlace, snapshotName } from "./backup.js";
+import { createToken, revokeToken, tokenAllows } from "./daily.js";
 import { openDb } from "./db.js";
 import { saveFile } from "./files.js";
 import { createPage, getPage } from "./pages.js";
@@ -119,13 +121,68 @@ describe("backup folders", () => {
     expect(readdirSync(join(dataDir, "before-restore"))).toHaveLength(1);
   });
 
-  it("puts the old database back if the restore can't finish", async () => {
+  it("keeps who can get in as it was before the restore, not as it was in the backup", async () => {
+    const user = await createUser(built.db, "owner@example.test", "the old password");
+    const lost = createSession(built.db, user);
+    const revoked = createToken(built.db, "api", "Revoked later");
+    createBackup(dataDir, dest, 14, day(0));
+    await setPassword(built.db, "owner@example.test", "the new password");
+    revokeToken(built.db, revoked.id);
+    const current = createSession(built.db, user);
+    const added = createToken(built.db, "capture", "Added later");
+    await built.app.close();
+
+    restoreInPlace(listBackups(dest)[0]!.path, dataDir, day(1));
+    const db = openDb(dataDir);
+    expect(sessionUser(db, lost)).toBeNull();
+    expect(sessionUser(db, current)).toBe(user);
+    expect(tokenAllows(db, revoked.token, "api")).toBe(false);
+    expect(tokenAllows(db, added.token, "capture")).toBe(true);
+    const { password_hash } = onlyUser(db)!;
+    expect(await verifyPassword("the old password", password_hash)).toBe(false);
+    expect(await verifyPassword("the new password", password_hash)).toBe(true);
+    db.close();
+  });
+
+  it("brings the password and tokens along from another copy's backup, but no sign-ins", async () => {
+    const user = await createUser(built.db, "owner@example.test", "the old computer's password");
+    const session = createSession(built.db, user);
+    const token = createToken(built.db, "capture", "Phone");
+    createBackup(dataDir, dest, 14, day(0));
+    const moved = join(root, "new-computer");
+    const fresh = openDb(moved);
+    ensureLocalUser(fresh);
+    fresh.close();
+    const empty = join(root, "empty-folder");
+
+    restoreInPlace(listBackups(dest)[0]!.path, moved, day(1));
+    restoreBackup(listBackups(dest)[0]!.path, empty);
+    for (const folder of [moved, empty]) {
+      expect(readdirSync(folder).filter((name) => name.startsWith(".backup-"))).toEqual([]);
+      const db = openDb(folder);
+      expect(sessionUser(db, session)).toBeNull();
+      expect(tokenAllows(db, token.token, "capture")).toBe(true);
+      expect(await verifyPassword("the old computer's password", onlyUser(db)!.password_hash)).toBe(true);
+      db.close();
+    }
+  });
+
+  it("refuses to swap the database while something still has it open", async () => {
+    const page = createPage(built.db, { title: "Still open" });
+    createBackup(dataDir, dest, 14, day(0));
+    expect(() => restoreInPlace(listBackups(dest)[0]!.path, dataDir, day(1))).toThrow(/still has the database open/);
+    expect(getPage(built.db, page.id)?.title).toBe("Still open");
+    expect(existsSync(join(dataDir, "before-restore"))).toBe(false);
+  });
+
+  it("leaves the old database in place if the restore can't finish", async () => {
     const page = createPage(built.db, { title: "Still here" });
     createBackup(dataDir, dest, 14, day(0));
     await built.app.close();
     const snapshot = listBackups(dest)[0]!.path;
     writeFileSync(join(snapshot, "homebase.db"), "not a database");
     expect(() => restoreInPlace(snapshot, dataDir, day(1))).toThrow();
+    expect(readdirSync(dataDir).filter((name) => name.startsWith(".backup-"))).toEqual([]);
     const db = openDb(dataDir);
     expect(getPage(db, page.id)?.title).toBe("Still here");
     db.close();

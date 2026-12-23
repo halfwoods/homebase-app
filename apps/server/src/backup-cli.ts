@@ -4,6 +4,9 @@ import { createBackup, latestBackup, restoreBackup, verifyBackup } from "./backu
 import { BACKUP_POLICY } from "./backups.js";
 import { writeReadableCopy } from "./readable.js";
 
+// Notes and the password's hash are for this user's eyes, whatever the system's default for new files is.
+process.umask(0o077);
+
 const USAGE = `Usage (HOMEBASE_BACKUPS defaults to the backups folder inside HOMEBASE_DATA, as for the server):
   HOMEBASE_DATA=<folder> [HOMEBASE_BACKUPS=<folder>] node backup-cli.js create
   HOMEBASE_DATA=<folder> [HOMEBASE_BACKUPS=<folder>] node backup-cli.js restore <empty data folder>

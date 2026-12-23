@@ -142,7 +142,17 @@ describe("reading a preview", () => {
 
   it("falls back to the title, and copes with nothing", () => {
     expect(readPreview("<title>\n Just &#39;this&#x27;\n</title>", "https://example.com/").title).toBe("Just 'this'");
+    expect(readPreview('<meta name="description" content="1 < 2">', "https://example.com/").description).toBe("1 < 2");
     expect(readPreview("no markup here", "https://example.com/")).toEqual({ title: "", description: "", site: "", image: null });
+  });
+
+  it("isn't held up by a page of unclosed tags", () => {
+    for (const tag of ["<meta ", "<title", "<title>", '<meta content="']) {
+      const started = performance.now();
+      readPreview(tag.repeat((2 * 1024 * 1024) / tag.length), "https://example.com/");
+      readPreview(`${tag.repeat((2 * 1024 * 1024) / tag.length)}>`, "https://example.com/");
+      expect(performance.now() - started).toBeLessThan(1000);
+    }
   });
 });
 

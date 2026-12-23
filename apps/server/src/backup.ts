@@ -3,6 +3,8 @@ import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, 
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import Database from "better-sqlite3";
+import { keepAccess } from "./auth.js";
+import { openDb } from "./db.js";
 
 const DB_FILE = "homebase.db";
 const SNAPSHOT_NAME = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$/;
@@ -233,9 +235,9 @@ export function createBackup(dataDir: string, dest: string, keep: number | Rotat
 }
 
 // A backup stopped from outside can't clean up after itself, and each scratch folder holds a full database.
-export function removeBackupScratch(dataDir: string): void {
+export function removeBackupScratch(dataDir: string, prefix = ".backup-"): void {
   for (const name of readdirSync(dataDir)) {
-    if (name.startsWith(".backup-")) rmSync(join(dataDir, name), { recursive: true, force: true });
+    if (name.startsWith(prefix)) rmSync(join(dataDir, name), { recursive: true, force: true });
   }
 }
 
@@ -271,6 +273,30 @@ export function verifyBackup(snapshotPath: string, knownDamaged: ReadonlySet<str
   }
 }
 
+// Gets a backup's database ready beside the live one, so nothing can open it, even after a power cut, while it still
+// holds the sign-ins of its day. What an interrupted one leaves is cleared when the server next starts.
+export const RESTORE_SCRATCH = ".backup-restore-";
+
+function stageDatabase(snapshotPath: string, dataDir: string, previousPath: string | null): { staged: string; discard: () => void } {
+  const staging = mkdtempSync(join(dataDir, RESTORE_SCRATCH));
+  const discard = () => rmSync(staging, { recursive: true, force: true });
+  const staged = join(staging, DB_FILE);
+  try {
+    copyAtomic(join(snapshotPath, DB_FILE), staged);
+    checkDatabase(staged);
+    const db = openDb(staging);
+    try {
+      keepAccess(db, previousPath);
+    } finally {
+      db.close();
+    }
+    return { staged, discard };
+  } catch (error) {
+    discard();
+    throw error;
+  }
+}
+
 // Refuses to touch an existing database, so a mistaken restore can't overwrite live data.
 export function restoreBackup(snapshotPath: string, dataDir: string): void {
   if (existsSync(join(dataDir, DB_FILE))) throw new Error(`${dataDir} already has a database. Restore into an empty folder.`);
@@ -279,37 +305,35 @@ export function restoreBackup(snapshotPath: string, dataDir: string): void {
   for (const blob of walk(filesDir).filter((path) => !path.endsWith(".partial"))) {
     copyAtomic(blob, join(dataDir, "files", relative(filesDir, blob)));
   }
-  copyAtomic(join(snapshotPath, DB_FILE), join(dataDir, DB_FILE));
+  const { staged, discard } = stageDatabase(snapshotPath, dataDir, null);
+  renameSync(staged, join(dataDir, DB_FILE));
+  discard();
 }
 
-const LIVE_FILES = [DB_FILE, `${DB_FILE}-wal`, `${DB_FILE}-shm`];
-
 // For a running install, where restoring into an empty folder isn't possible. The app must be stopped first. The
-// database being replaced is kept in before-restore/, newest only, and put back if the restore can't finish.
+// database being replaced is kept in before-restore/, newest only, and stays in place if the restore can't finish.
 // Stored files are only ever added, because they're named by their content and the old database may still use them.
 export function restoreInPlace(snapshotPath: string, dataDir: string, now = new Date()): { setAside: string } {
   if (!existsSync(join(snapshotPath, DB_FILE))) throw new Error(`${snapshotPath} isn't a backup`);
+  const live = join(dataDir, DB_FILE);
   const asideRoot = join(dataDir, "before-restore");
   const aside = join(asideRoot, snapshotName(now));
-  mkdirSync(aside, { recursive: true });
-  for (const name of LIVE_FILES) {
-    if (existsSync(join(dataDir, name))) renameSync(join(dataDir, name), join(aside, name));
+  const filesDir = join(dirname(snapshotPath), "files");
+  for (const blob of walk(filesDir).filter((path) => !path.endsWith(".partial"))) {
+    const target = join(dataDir, "files", relative(filesDir, blob));
+    if (!existsSync(target)) copyAtomic(blob, target);
   }
+  const { staged, discard } = stageDatabase(snapshotPath, dataDir, live);
   try {
-    const filesDir = join(dirname(snapshotPath), "files");
-    for (const blob of walk(filesDir).filter((path) => !path.endsWith(".partial"))) {
-      const target = join(dataDir, "files", relative(filesDir, blob));
-      if (!existsSync(target)) copyAtomic(blob, target);
-    }
-    copyAtomic(join(snapshotPath, DB_FILE), join(dataDir, DB_FILE));
-    checkDatabase(join(dataDir, DB_FILE));
-  } catch (error) {
-    for (const name of LIVE_FILES) {
-      rmSync(join(dataDir, name), { force: true });
-      if (existsSync(join(aside, name))) renameSync(join(aside, name), join(dataDir, name));
-    }
-    rmSync(aside, { recursive: true, force: true });
-    throw error;
+    // SQLite clears this when the last thing using a database closes it. Swapping the file under something that hasn't
+    // would mix the two databases.
+    if (existsSync(`${live}-wal`)) throw new Error("Something else still has the database open");
+    mkdirSync(aside, { recursive: true });
+    copyAtomic(live, join(aside, DB_FILE));
+    // One step, so even a power cut leaves the old database or the new one, never neither.
+    renameSync(staged, live);
+  } finally {
+    discard();
   }
   for (const older of readdirSync(asideRoot)) {
     if (older !== basename(aside)) rmSync(join(asideRoot, older), { recursive: true, force: true });

@@ -82,8 +82,8 @@ const DEFAULT_MAX_UPLOAD_BYTES = 5 * 1024 * 1024 * 1024;
 const HEARTBEAT_MS = 15_000;
 const MAX_FAILED_LOGINS = 5;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
-// Cookies ignore ports, and other apps share this machine's hostname, one of them public. Scoping
-// the cookie to a path only Homebase uses keeps the session out of requests to those apps.
+// Cookies ignore ports, so other apps on the same hostname would be sent this one too. Scoping it to a path only
+// Homebase uses keeps the session out of requests to those apps.
 const SESSION_COOKIE_PATH = "/hb";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const BUILD_HEADER = "x-homebase-build";
@@ -138,6 +138,14 @@ function sameOrigin(req: IncomingMessage): boolean {
   } catch {
     return false;
   }
+}
+
+// Whoever makes the account owns the notes. A website can point its own name at this computer, and then its requests
+// pass as same-origin, so the name has to be this computer's own. A forwarding header means a proxy, open to others.
+function openedOnThisComputer({ headers }: IncomingMessage): boolean {
+  if (headers.forwarded || headers["x-forwarded-for"] || headers["x-forwarded-host"] || headers["x-forwarded-proto"]) return false;
+  const name = URL.parse(`http://${headers.host}`)?.hostname ?? "";
+  return name === "localhost" || name === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(name);
 }
 
 function bearerToken(header: string | undefined): string | undefined {
@@ -204,7 +212,9 @@ export async function buildApp(options: AppOptions) {
       }
       // Hocuspocus 4 only owns the protocol: the embedding server has to feed it socket events.
       const connection = collab.handleConnection(ws, new Request(`http://localhost${url.pathname}`, { headers }));
-      const heartbeat = setInterval(() => ws.ping(), HEARTBEAT_MS);
+      // Signing in is only checked as a connection opens, so one left open is checked again here, or a signed-out
+      // device could go on reading and editing through it.
+      const heartbeat = setInterval(() => (userFor(req) ? ws.ping() : ws.terminate()), HEARTBEAT_MS);
       ws.on("pong", () => connection.touch());
       ws.on("message", (data: Buffer) => connection.handleMessage(new Uint8Array(data)));
       ws.on("error", () => ws.terminate());
@@ -242,6 +252,9 @@ export async function buildApp(options: AppOptions) {
 
   app.post<{ Body: { email?: string; password?: string } }>("/hb/api/setup", async (req, reply) => {
     if (localKey || hasUser(db)) return reply.code(409).send({ error: "Already set up" });
+    if (!openedOnThisComputer(req.raw)) {
+      return reply.code(403).send({ error: "Make the account on the computer Homebase runs on, by opening it at localhost, or set HOMEBASE_EMAIL and HOMEBASE_PASSWORD and restart it" });
+    }
     const { email, password } = req.body ?? {};
     if (!email || !password || password.length < MIN_PASSWORD_LENGTH) {
       return reply.code(400).send({ error: `Enter an email and a password of at least ${MIN_PASSWORD_LENGTH} characters` });
@@ -259,19 +272,23 @@ export async function buildApp(options: AppOptions) {
     if (Date.now() < loginsLockedUntil) {
       return reply.code(429).send({ error: "Too many failed attempts. Try again in a few minutes." });
     }
+    // Counted before the password is checked, which takes a moment, or guesses sent all at once would each get an answer.
+    failedLogins += 1;
+    if (failedLogins >= MAX_FAILED_LOGINS) {
+      loginsLockedUntil = Date.now() + LOGIN_LOCK_MS;
+      failedLogins = 0;
+    }
     const { email, password } = req.body ?? {};
     const user = !email && localKey
       ? onlyUser(db)
       : (db.prepare("SELECT id, password_hash FROM user WHERE email = ?").get(email ?? "") as { id: string; password_hash: string } | undefined);
-    if (!user || !password || !(await verifyPassword(password, user.password_hash))) {
-      failedLogins += 1;
-      if (failedLogins >= MAX_FAILED_LOGINS) {
-        loginsLockedUntil = Date.now() + LOGIN_LOCK_MS;
-        failedLogins = 0;
-      }
+    const matches = user && password && (await verifyPassword(password, user.password_hash));
+    // Read again, because the password may have changed while this one was being checked, which signs everyone out.
+    if (!matches || !db.prepare("SELECT 1 FROM user WHERE id = ? AND password_hash = ?").get(user.id, user.password_hash)) {
       return reply.code(401).send({ error: "Incorrect email or password" });
     }
     failedLogins = 0;
+    loginsLockedUntil = 0;
     setSession(reply, user.id);
     return { ok: true };
   });

@@ -36,8 +36,10 @@ export async function createUser(db: Db, email: string, password: string): Promi
 
 // Returns false when no account has that email, so a typo can't look like a successful reset.
 export async function setPassword(db: Db, email: string, password: string): Promise<boolean> {
-  const hash = await hashPassword(password);
-  return db.prepare("UPDATE user SET password_hash = ? WHERE email = ?").run(hash, email).changes > 0;
+  const user = db.prepare("SELECT id FROM user WHERE email = ?").get(email) as { id: string } | undefined;
+  if (!user) return false;
+  await setPasswordFor(db, user.id, password);
+  return true;
 }
 
 // The desktop app's own account: whoever set it up first, or a new one with no password. Restoring a backup from a
@@ -62,8 +64,40 @@ export function hasPassword(db: Db, userId: string): boolean {
   return row !== undefined && row.password_hash.includes(":");
 }
 
+// Signs out every device too, because a lost phone or a password someone else knows is why people change it.
 export async function setPasswordFor(db: Db, userId: string, password: string): Promise<void> {
-  db.prepare("UPDATE user SET password_hash = ? WHERE id = ?").run(await hashPassword(password), userId);
+  const hash = await hashPassword(password);
+  db.transaction(() => {
+    db.prepare("UPDATE user SET password_hash = ? WHERE id = ?").run(hash, userId);
+    db.prepare("DELETE FROM session WHERE user_id = ?").run(userId);
+  })();
+}
+
+// A backup holds the password, sign-ins and tokens of its day. Bringing them back would undo a changed password, a
+// sign-out or a revoked token, so who can get in stays as it was just before the restore. A backup from another copy,
+// restored when moving to a new computer, shares no account with this one, and keeps its password and tokens.
+export function keepAccess(db: Db, previousPath: string | null): void {
+  if (!previousPath) {
+    db.exec("DELETE FROM session");
+    return;
+  }
+  db.prepare("ATTACH DATABASE ? AS previous").run(previousPath);
+  try {
+    db.transaction(() => {
+      db.exec("DELETE FROM main.session");
+      if (!db.prepare("SELECT 1 FROM main.user JOIN previous.user USING (id)").get()) return;
+      db.exec(`
+        UPDATE main.user SET password_hash = before.password_hash FROM previous.user AS before WHERE before.id = main.user.id;
+        INSERT INTO main.session (token_hash, user_id, expires_at)
+          SELECT token_hash, user_id, expires_at FROM previous.session WHERE user_id IN (SELECT id FROM main.user);
+        DELETE FROM main.api_token;
+        INSERT INTO main.api_token (id, name, scope, token_hash, created_at, last_used_at, revoked_at)
+          SELECT id, name, scope, token_hash, created_at, last_used_at, revoked_at FROM previous.api_token;
+      `);
+    })();
+  } finally {
+    db.exec("DETACH DATABASE previous");
+  }
 }
 
 export function createSession(db: Db, userId: string): string {

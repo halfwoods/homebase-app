@@ -205,7 +205,7 @@ function QrCode({ text }: { text: string }) {
   );
 }
 
-function PasswordFields({ onSubmit, label, busy }: { onSubmit: (password: string) => void; label: string; busy: boolean }) {
+function PasswordFields({ onSubmit, label, busy, replacing = false }: { onSubmit: (password: string) => void; label: string; busy: boolean; replacing?: boolean }) {
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const problem = password.length > 0 && password.length < MIN_PASSWORD ? `At least ${MIN_PASSWORD} characters` : again.length > 0 && again !== password ? "The two don't match" : null;
@@ -215,6 +215,7 @@ function PasswordFields({ onSubmit, label, busy }: { onSubmit: (password: string
   };
   return (
     <form className="settings-password" onSubmit={submit}>
+      {replacing && <p className="settings-note">This signs out every other device. They'll need the new password.</p>}
       <label>
         Password for other devices
         <input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
@@ -363,7 +364,7 @@ function Devices({ onError }: { onError: (message: string) => void }) {
               </button>
             </div>
           )}
-          {local && changing && <PasswordFields label="Save password" busy={busy} onSubmit={(password) => change(true, password)} />}
+          {local && changing && <PasswordFields label="Save password" busy={busy} replacing onSubmit={(password) => change(true, password)} />}
           {portSetting}
         </>
       ) : (
@@ -380,7 +381,7 @@ function Devices({ onError }: { onError: (message: string) => void }) {
                 </button>
               </div>
             ) : (
-              <PasswordFields label={busy ? "Turning on…" : "Set password and turn on"} busy={busy} onSubmit={(password) => change(true, password)} />
+              <PasswordFields label={busy ? "Turning on…" : "Set password and turn on"} busy={busy} replacing={status.hasPassword} onSubmit={(password) => change(true, password)} />
             )}
             {portSetting}
           </>

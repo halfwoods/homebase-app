@@ -7,6 +7,9 @@ import { NotionCacheImporter } from "./importNotion.js";
 import { fetchNotion } from "./notionFetch.js";
 import { translateNotionCache } from "./notionTranslate.js";
 
+// Notes and the password's hash are for this user's eyes, whatever the system's default for new files is.
+process.umask(0o077);
+
 const USAGE = `Usage:
   HOMEBASE_DATA=<data folder> pnpm import:notion <path to notion.db>
   HOMEBASE_NOTION_TOKEN_FILE=<file> pnpm import:notion fetch <cache folder>
