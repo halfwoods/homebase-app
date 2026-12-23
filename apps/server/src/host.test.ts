@@ -33,6 +33,7 @@ const start = async (extra: Partial<HostOptions> = {}) =>
     log: () => undefined,
     backupTiming: { firstCheckMs: 60 * 60 * 1000 },
     network,
+    tailscale: () => Promise.resolve(null),
     ...extra,
   }));
 
@@ -70,6 +71,56 @@ afterEach(async () => {
 });
 
 describe("the desktop app's server", () => {
+  it("gets a Tailscale address only with a password, from its own window, and keeps it through a change of port", async () => {
+    let proxy: string | null = null;
+    let running = true;
+    const tailscale: HostOptions["tailscale"] = async (args) => {
+      const said = (value: unknown) => ({ code: 0, stdout: JSON.stringify(value), output: "" });
+      if (args[0] === "status") return said({ BackendState: running ? "Running" : "Stopped", Self: { DNSName: "garden.example.ts.net.", UserID: 1 }, Peer: null });
+      if (args[1] === "status") return said(proxy ? { TCP: { 443: { HTTPS: true } }, Web: { "garden.example.ts.net:443": { Handlers: { "/": { Proxy: proxy } } } } } : {});
+      proxy = `http://127.0.0.1:${args.at(-1)}`;
+      return said({});
+    };
+    await start({ tailscale });
+    const put = (payload: object, headers: Record<string, string> = local) => host!.current().app.inject({ method: "PUT", url: "/hb/api/remote", headers, payload });
+    expect((await put({ enabled: true })).statusCode).toBe(400);
+    expect(proxy).toBeNull();
+
+    const sharing = (payload: object) => host!.current().app.inject({ method: "PUT", url: "/hb/api/sharing", headers: local, payload });
+    await sharing({ enabled: false, password: "a long enough password" });
+    const signIn = await host!.current().app.inject({ method: "POST", url: "/hb/api/login", payload: { password: "a long enough password" } });
+    expect(signIn.statusCode).toBe(200);
+    expect(signIn.cookies[0]!.secure).toBeUndefined();
+    // Signing in at the HTTPS address keeps the session off plain http.
+    const secure = await host!.current().app.inject({ method: "POST", url: "/hb/api/login", headers: { "x-forwarded-proto": "https" }, payload: { password: "a long enough password" } });
+    expect(secure.cookies[0]!.secure).toBe(true);
+    const phone = { cookie: `${signIn.cookies[0]!.name}=${signIn.cookies[0]!.value}` };
+    expect((await put({ enabled: true }, phone)).statusCode).toBe(403);
+    expect((await host!.current().app.inject({ url: "/hb/api/remote", headers: phone })).statusCode).toBe(403);
+    expect((await put({ enabled: true })).json()).toMatchObject({ state: "on", url: "https://garden.example.ts.net" });
+    expect(proxy).toBe(`http://127.0.0.1:${host!.port}`);
+
+    const wanted = await freePort();
+    await sharing({ enabled: false, port: wanted });
+    await until(() => proxy === `http://127.0.0.1:${wanted}`, "the address to follow the port");
+    await until(() => loadSettings(join(root, "settings.json")).formerPorts.length === 0, "the move to be settled");
+
+    // With Tailscale off, the old port is remembered, even across a launch, until Tailscale can be told.
+    running = false;
+    const later = await freePort();
+    await sharing({ enabled: false, port: later });
+    // Saved with the new port, before anything moves.
+    expect(loadSettings(join(root, "settings.json"))).toMatchObject({ port: later, formerPorts: [wanted] });
+    await until(() => host!.port === later && loadSettings(join(root, "settings.json")).formerPorts.includes(wanted), "the old port to be remembered");
+    await host!.stop();
+    await start({ tailscale });
+    expect(proxy).toBe(`http://127.0.0.1:${wanted}`);
+    running = true;
+    expect((await host!.current().app.inject({ url: "/hb/api/remote", headers: local })).json()).toMatchObject({ state: "on" });
+    expect(proxy).toBe(`http://127.0.0.1:${later}`);
+    expect(loadSettings(join(root, "settings.json")).formerPorts).toEqual([]);
+  });
+
   it("opens without signing in from its own window, and nothing else does", async () => {
     await start();
     const app = host!.current().app;
@@ -316,9 +367,16 @@ describe("a headless server", () => {
     const headers = { cookie: `${signIn.cookies[0]!.name}=${signIn.cookies[0]!.value}` };
     const app = host!.current().app;
     expect((await app.inject({ url: "/hb/api/welcome", headers })).json()).toEqual({ show: true });
-    expect((await app.inject({ method: "POST", url: "/hb/api/welcome", headers })).json()).toEqual({ show: false });
+    const { show, starterId } = (await app.inject({ method: "POST", url: "/hb/api/welcome", headers })).json();
+    expect(show).toBe(false);
+    // Someone who has never used Homebase starts on a page that shows them around.
+    expect(getPage(host!.current().db, starterId)).toMatchObject({ title: "Getting started" });
+    const { text } = host!.current().db.prepare("SELECT text FROM page_body WHERE page_id = ?").get(starterId) as { text: string };
+    expect(text).toContain("Press + New page in the sidebar");
+    expect(text).not.toContain("backup folder");
+    // Answering twice, or over a workspace that has pages, doesn't add another.
+    expect((await app.inject({ method: "POST", url: "/hb/api/welcome", headers })).json()).toEqual({ show: false, starterId: null });
     host!.current().db.prepare("DELETE FROM app_setting").run();
-    createPage(host!.current().db, { title: "Already here" });
     expect((await app.inject({ url: "/hb/api/welcome", headers })).json()).toEqual({ show: false });
   });
 

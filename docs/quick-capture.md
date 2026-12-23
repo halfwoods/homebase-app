@@ -19,7 +19,7 @@ The phone has to be able to reach Homebase, so first set up one of the ways in [
 3. Press **ⓘ**, turn on **Show in Share Sheet**, and press **Done**.
 4. Where it says what the shortcut receives, choose **URLs**, **Text** and **Safari web pages**. For "If there's no input", choose **Ask For Text**.
 5. Add the action **Get Contents of URL**, and set:
-   - URL: the address your phone opens Homebase at, followed by `/hb/capture`. With Tailscale, that's the HTTPS address `tailscale serve` printed.
+   - URL: the address your phone opens Homebase at, followed by `/hb/capture`. With Tailscale, that's the address under **Away from home** in Settings.
    - Method: **POST**
    - Headers: one called `Authorization`, with the value `Bearer `, a space, then your token
    - Request Body: **JSON**, with one text field called `text`, set to **Shortcut Input**

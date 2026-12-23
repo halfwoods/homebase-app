@@ -79,7 +79,17 @@ function WelcomeOrWorkspace({ local, onSignedOut }: { local: boolean; onSignedOu
     api.welcome().then((state) => setWelcome(state.show), () => setWelcome(false));
   }, []);
   if (welcome === null) return null;
-  if (welcome) return <Welcome onDone={() => setWelcome(false)} />;
+  if (welcome) {
+    return (
+      <Welcome
+        local={local}
+        onDone={(starterId) => {
+          if (starterId) history.replaceState(null, "", `/p/${starterId}`);
+          setWelcome(false);
+        }}
+      />
+    );
+  }
   // The desktop app's own window can't sign out: it never signed in.
   return <Workspace onSignedOut={local ? null : onSignedOut} />;
 }

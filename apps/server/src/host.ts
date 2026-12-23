@@ -8,6 +8,7 @@ import { ConfigError } from "./config.js";
 import { createImportService } from "./imports.js";
 import { ServiceError, type AppServices, type RestoreResult, type SharingAddress, type SharingStatus } from "./services.js";
 import { loadSettings, updateSettings } from "./settings.js";
+import { createRemote, tailscaleCommand, type RunTailscale } from "./tailscale.js";
 
 // Runs the app and everything around it: the port, the backup schedule, the Notion import, sharing with other devices,
 // and the restarts a restore or a change of sharing needs. The desktop app and a headless server both use this.
@@ -39,12 +40,15 @@ export interface HostOptions {
   onListening?: (port: number) => void;
   // Lets tests stand in for the computer's network.
   network?: { hostname: () => string; interfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]> };
+  // Lets tests stand in for Tailscale.
+  tailscale?: RunTailscale;
 }
 
 export const LOOPBACK = "127.0.0.1";
 const isLoopbackAddress = (address: string) => address === "localhost" || address === "::1" || address.startsWith("127.");
 export const EVERY_ADDRESS = "0.0.0.0";
 const CLOSE_GRACE_MS = 2000;
+const FOLLOW_RETRY_MS = 60_000;
 
 // How a phone on the same network, or on the same Tailscale network, can reach this computer.
 export function sharingAddresses(port: number, hostname: string, interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>): SharingAddress[] {
@@ -72,6 +76,8 @@ export async function startHost(options: HostOptions) {
   let instance = randomUUID();
   let lastRestore: RestoreResult | null = null;
   let port = mode === "desktop" ? (settings.port ?? options.port) : options.port;
+  let remoteChain: Promise<unknown> = Promise.resolve();
+  let followTimer: NodeJS.Timeout | undefined;
   let bound = LOOPBACK;
   let chain: Promise<unknown> = Promise.resolve();
   let stopped = false;
@@ -101,6 +107,34 @@ export async function startHost(options: HostOptions) {
     beforeImport: () => built.drain(),
     log,
   });
+
+  const remote = createRemote({ port: () => port, former: () => settings.formerPorts, run: options.tailscale ?? tailscaleCommand() });
+
+  // One at a time, so turning the address on or off never overlaps pointing it at a new port.
+  const remotely = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = remoteChain.then(work, work);
+    remoteChain = next.catch(() => undefined);
+    return next;
+  };
+
+  // The new port and the one being left are saved together, so a crash part way can't lose track of the old one.
+  const movingTo = (next: number, from: number | null) => ({ port: next, formerPorts: from === null ? settings.formerPorts : [...new Set([...settings.formerPorts, from])] });
+
+  // Points the Tailscale address at the current port. Former ports are remembered, across launches too, until Tailscale
+  // confirms nothing leads to them, because something else could start using one.
+  async function followPort(): Promise<void> {
+    clearTimeout(followTimer);
+    const checked = settings.formerPorts;
+    if (checked.length === 0) return;
+    const to = port;
+    try {
+      // A move while this ran adds to the list and queues another go, so only a settled answer clears it.
+      if ((await remote.follow()) && port === to && settings.formerPorts === checked) settings = updateSettings(settingsPath, { formerPorts: [] });
+    } catch (error) {
+      log(`The Tailscale address still leads to an old port: ${(error as Error).message}`);
+    }
+    if (settings.formerPorts.length > 0 && !stopped) followTimer = setTimeout(() => void remotely(followPort), FOLLOW_RETRY_MS).unref();
+  }
 
   const sharingStatus = (): SharingStatus => ({
     enabled: bound === EVERY_ADDRESS,
@@ -163,7 +197,7 @@ export async function startHost(options: HostOptions) {
               }
               if (enabled && !hasPassword(built.db, localUser())) throw new ServiceError(400, "Set a password first. Other devices sign in with it.");
               const moving = wanted !== undefined && wanted !== port;
-              settings = updateSettings(settingsPath, { sharing: enabled, ...(moving ? { port: wanted } : {}) });
+              settings = updateSettings(settingsPath, { sharing: enabled, ...(moving ? movingTo(wanted, port) : {}) });
               const target = bindAddress();
               const next = moving ? wanted : port;
               const restarting = target !== bound || moving;
@@ -178,6 +212,20 @@ export async function startHost(options: HostOptions) {
                 );
               }
               return { ...sharingStatus(), enabled: target === EVERY_ADDRESS, port: next, addresses: target === EVERY_ADDRESS ? sharingAddresses(next, network.hostname(), network.interfaces()) : [], restarting };
+            },
+          },
+          remote: {
+            status: () =>
+              remotely(async () => {
+                await followPort();
+                return remote.status();
+              }),
+            async set(enabled) {
+              if (enabled && !hasPassword(built.db, localUser())) throw new ServiceError(400, "Set a password first. Other devices sign in with it.");
+              return remotely(async () => {
+                await followPort();
+                return remote.set(enabled);
+              });
             },
           },
         }
@@ -233,7 +281,10 @@ export async function startHost(options: HostOptions) {
     const info = built.app.server.address();
     port = typeof info === "object" && info ? info.port : port;
     bound = address;
-    if (mode === "desktop" && settings.port !== port) settings = updateSettings(settingsPath, { port });
+    if (mode === "desktop") {
+      if (settings.port !== port) settings = updateSettings(settingsPath, movingTo(port, settings.port));
+      void remotely(followPort);
+    }
     instance = randomUUID();
     options.onListening?.(port);
   }
@@ -281,6 +332,7 @@ export async function startHost(options: HostOptions) {
       await serially(async () => {
         if (stopped) return;
         stopped = true;
+        clearTimeout(followTimer);
         await backups.stop();
         // A running import isn't waited for: its writes are transactions, so stopping part way loses nothing.
         await close();

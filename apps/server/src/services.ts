@@ -60,6 +60,28 @@ export interface SharingApi {
   set(input: { enabled: boolean; password?: string; port?: number }): Promise<SharingChange>;
 }
 
+export interface RemoteStatus {
+  // missing: Tailscale isn't installed here. stopped: it's not running, or nobody has signed in to it.
+  state: "missing" | "stopped" | "ready" | "on";
+  // This computer's name on the person's Tailscale network.
+  name: string | null;
+  url: string | null;
+  // Whether its owner has opened that address to the whole internet, with Tailscale Funnel.
+  public: boolean;
+  // Whether a phone or tablet is signed in to the same Tailscale account.
+  phoneSeen: boolean;
+}
+
+// Tailscale asks once, on its own site, before it gives a network HTTPS addresses. That's where allowUrl leads.
+export interface RemoteChange extends RemoteStatus {
+  allowUrl: string | null;
+}
+
+export interface RemoteApi {
+  status(): Promise<RemoteStatus>;
+  set(enabled: boolean): Promise<RemoteChange>;
+}
+
 export interface AppServices {
   mode: "desktop" | "server";
   version: string;
@@ -68,4 +90,5 @@ export interface AppServices {
   backups?: BackupsApi;
   imports?: ImportsApi;
   sharing?: SharingApi;
+  remote?: RemoteApi;
 }

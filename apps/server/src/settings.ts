@@ -9,9 +9,11 @@ export interface AppSettings {
   port: number | null;
   // Whether the desktop app also listens on the local network.
   sharing: boolean;
+  // Ports Homebase has moved away from that a Tailscale address may still lead to, until Tailscale says otherwise.
+  formerPorts: number[];
 }
 
-export const DEFAULT_SETTINGS: AppSettings = { backupFolder: null, port: null, sharing: false };
+export const DEFAULT_SETTINGS: AppSettings = { backupFolder: null, port: null, sharing: false, formerPorts: [] };
 
 const isPort = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1024 && value <= 65535;
 
@@ -27,6 +29,7 @@ export function loadSettings(path: string): AppSettings {
     backupFolder: typeof raw.backupFolder === "string" && raw.backupFolder.trim() !== "" ? raw.backupFolder : null,
     port: isPort(raw.port) ? raw.port : null,
     sharing: raw.sharing === true,
+    formerPorts: Array.isArray(raw.formerPorts) ? raw.formerPorts.filter(isPort) : [],
   };
 }
 

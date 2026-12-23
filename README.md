@@ -143,7 +143,7 @@ Homebase doesn't read Notion's **Export** files (the Markdown or HTML zip) yet.
 
 ## Use it on your phone
 
-Turn on **Settings › Use Homebase on your phone and other devices**, choose a password, and scan the QR code with your phone. It works on the same Wi-Fi for free, and from anywhere for free with Tailscale, which also gives you HTTPS so your phone can keep Homebase offline and on its Home Screen. A domain of your own, or a small always-on server with Docker, are optional extras. [The guide](docs/self-hosting.md) has the steps for each.
+Homebase offers to set up your phone the first time you open it, and it's in **Settings › Use Homebase on your phone and other devices** whenever you want it: choose a password, then scan the QR code. That works on the same Wi-Fi. **Set up away from home** then walks you through using it from anywhere with Tailscale, which is free for personal use and lets your phone keep Homebase offline and on its Home Screen. A domain of your own, or a small always-on server with Docker, are optional extras. [The guide](docs/self-hosting.md) has the steps for each.
 
 Other devices can reach Homebase while it's open and the computer is awake.
 

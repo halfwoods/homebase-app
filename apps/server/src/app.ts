@@ -51,6 +51,7 @@ import { bodyToMarkdown } from "./markdown.js";
 import { buildMcpServer, handleMcpRequest } from "./mcp.js";
 import { LOCAL_COOKIE, MAX_PORT, MIN_PORT, ServiceError, type AppServices } from "./services.js";
 import { MoveCycleError, PageRuleError, TrashConflictError, backlinks, createPage, emptyTrash, getPage, homeFor, listPages, listTrash, pageAncestors, recordVisit, restorePage, searchPages, setFavorite, trashPage, updatePage } from "./pages.js";
+import { createStarterPage } from "./starter.js";
 
 export interface AppOptions {
   dataDir: string;
@@ -228,12 +229,15 @@ export async function buildApp(options: AppOptions) {
   const requireUser = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!userFor(req.raw)) await reply.code(401).send({ error: "Not signed in" });
   };
-  const setSession = (reply: FastifyReply, userId: string) =>
+  // Tailscale's HTTPS address reaches this server from loopback, over plain http. A sign-in made there stays on HTTPS.
+  const cameOverHttps = (req: FastifyRequest) => isLoopback(req.raw.socket.remoteAddress) && req.headers["x-forwarded-proto"] === "https";
+
+  const setSession = (req: FastifyRequest, reply: FastifyReply, userId: string) =>
     reply.setCookie(SESSION_COOKIE, createSession(db, userId), {
       path: SESSION_COOKIE_PATH,
       httpOnly: true,
       sameSite: "strict",
-      secure: secureCookies,
+      secure: secureCookies || cameOverHttps(req),
       maxAge: 30 * 24 * 60 * 60,
     });
 
@@ -259,7 +263,7 @@ export async function buildApp(options: AppOptions) {
     if (!email || !password || password.length < MIN_PASSWORD_LENGTH) {
       return reply.code(400).send({ error: `Enter an email and a password of at least ${MIN_PASSWORD_LENGTH} characters` });
     }
-    setSession(reply, await createUser(db, email, password));
+    setSession(req, reply, await createUser(db, email, password));
     return { ok: true };
   });
 
@@ -289,7 +293,7 @@ export async function buildApp(options: AppOptions) {
     }
     failedLogins = 0;
     loginsLockedUntil = 0;
-    setSession(reply, user.id);
+    setSession(req, reply, user.id);
     return { ok: true };
   });
 
@@ -374,8 +378,9 @@ export async function buildApp(options: AppOptions) {
 
     api.get("/hb/api/welcome", async () => welcomeState(db));
     api.post("/hb/api/welcome", async () => {
+      const starterId = welcomeState(db).show ? createStarterPage(db, services?.mode === "desktop") : null;
       finishWelcome(db);
-      return welcomeState(db);
+      return { ...welcomeState(db), starterId };
     });
 
     api.get("/hb/api/import", async () => service(services?.imports).status());
@@ -414,6 +419,18 @@ export async function buildApp(options: AppOptions) {
         throw new ServiceError(400, `The port must be a whole number from ${MIN_PORT} to ${MAX_PORT}`);
       }
       return sharing.set({ enabled, ...(typeof password === "string" ? { password } : {}), ...(typeof port === "number" ? { port } : {}) });
+    });
+
+    api.get("/hb/api/remote", async (req) => {
+      const remote = service(services?.remote);
+      requireLocal(req);
+      return remote.status();
+    });
+    api.put<{ Body: { enabled?: boolean } }>("/hb/api/remote", async (req) => {
+      const remote = service(services?.remote);
+      requireLocal(req);
+      if (typeof req.body?.enabled !== "boolean") throw new ServiceError(400, "Say whether to turn it on or off");
+      return remote.set(req.body.enabled);
     });
 
     api.get("/hb/api/home", async (req) => homeFor(db, currentUser(req)));

@@ -27,9 +27,12 @@ function command(): { file: string; args: string[] } {
 // What every app started in this run printed, so a failing test can show it.
 export const started: (() => string)[] = [];
 
-export function start(userData: string, extra: string[] = []): { child: ChildProcess; output: () => string; exited: Promise<number | null> } {
+// The real Tailscale is never asked anything: a test that wants one gives its own stand-in.
+const NO_TAILSCALE = join(desktop, "e2e", "no-tailscale-here");
+
+export function start(userData: string, extra: string[] = [], tailscale = NO_TAILSCALE): { child: ChildProcess; output: () => string; exited: Promise<number | null> } {
   const { file, args } = command();
-  const env: NodeJS.ProcessEnv = { ...process.env, HOMEBASE_USER_DATA: userData, HOMEBASE_NO_UPDATES: "1" };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOMEBASE_USER_DATA: userData, HOMEBASE_NO_UPDATES: "1", HOMEBASE_TAILSCALE: tailscale };
   delete env.NODE_OPTIONS;
   delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(file, [...args, "--remote-debugging-port=0", ...extra], { env, stdio: ["ignore", "pipe", "pipe"] });
@@ -43,9 +46,9 @@ export function start(userData: string, extra: string[] = []): { child: ChildPro
 
 // Starts the app and connects to its window through the remote debugging port, which works the same for the staged
 // app and a packed one.
-export async function launch(userData: string, extra: string[] = []): Promise<Running> {
+export async function launch(userData: string, extra: string[] = [], tailscale?: string): Promise<Running> {
   rmSync(join(userData, "DevToolsActivePort"), { force: true });
-  const { child, output, exited } = start(userData, extra);
+  const { child, output, exited } = start(userData, extra, tailscale);
   const portFile = join(userData, "DevToolsActivePort");
   const deadline = Date.now() + 60_000;
   // Connecting while the window is still being made can leave it paused for a debugger, so wait until it has loaded.

@@ -14,7 +14,11 @@ export async function signIn(page: Page) {
   const welcome = page.getByRole("button", { name: "Start fresh" });
   const today = page.getByRole("heading", { name: "Today", exact: true, level: 1 });
   await expect(welcome.or(today)).toBeVisible();
-  if (await welcome.isVisible()) await welcome.click();
+  if (await welcome.isVisible()) {
+    await welcome.click();
+    await expect(page.getByLabel("Page title")).toHaveValue("Getting started");
+    await page.goto("/");
+  }
   // Not the sidebar: on a phone it's a closed drawer.
   await expect(page.getByRole("heading", { name: "Today", exact: true, level: 1 })).toBeVisible();
 }

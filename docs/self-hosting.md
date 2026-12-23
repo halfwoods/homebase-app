@@ -5,12 +5,14 @@ Homebase keeps everything on one computer. Your phone, a tablet or another compu
 | | Cost | Away from home | HTTPS: works offline and installs on the Home Screen |
 |---|---|---|---|
 | [Same Wi-Fi](#same-wi-fi-free) | Free | No | No |
-| [Tailscale](#away-from-home-with-tailscale-free) | Free personal plan | Yes | Yes, with `tailscale serve` |
+| [Tailscale](#away-from-home-with-tailscale-free) | Free personal plan | Yes | Yes |
 | [Your own domain or server](#your-own-domain-or-a-small-server-optional-paid) | A domain (around $10–15 a year), and a server if you want one | Yes | Yes |
 
 Whichever you choose, other devices sign in with a password, and only while Homebase is open and the computer is awake. If the computer is asleep or Homebase is closed, they can't reach it. A phone that has opened Homebase over HTTPS keeps the pages it has seen and can still read them, and any edits made there arrive once it can reach the computer again.
 
 ## Same Wi-Fi (free)
+
+A new workspace offers this as you set it up. To do it later:
 
 1. In Homebase, open **Settings** at the bottom of the sidebar.
 2. Under **Use Homebase on your phone and other devices**, choose a password of at least 12 characters, type it twice and press **Set password and turn on**.
@@ -29,19 +31,23 @@ That's it while you're on the same Wi-Fi. Some things to know:
 
 [Tailscale](https://tailscale.com) joins your own devices into a private network that works from anywhere, and its personal plan is free. Nothing is opened to the internet: only devices signed in to your Tailscale account can reach Homebase.
 
-1. Install Tailscale on the computer that runs Homebase and on your phone, and sign in to the same account on both.
-2. In Homebase, set a password as in steps 1–2 above, so your phone has something to sign in with.
-3. Now give Homebase an HTTPS address. In a terminal on the computer, run this, with the port Settings shows:
+1. In Homebase, open **Settings** and set a password as in steps 1–2 above, so your phone has something to sign in with.
+2. In the same place, under **Away from home**, press **Set up away from home…**. It shows what's left to do and ticks off each step as it's done:
+   - install Tailscale on this computer and sign in;
+   - install Tailscale on your phone and sign in to the same account;
+   - press **Turn on**. The first time, Tailscale may ask you to allow HTTPS for your network. Follow the link, allow it, then press **Turn on** again.
+3. Scan the code with your phone and sign in. In Safari, **Share › Add to Home Screen** now installs Homebase as an app that works offline. In Chrome on Android, it's in the **⋮** menu.
 
-   ```bash
-   tailscale serve --bg 41100
-   ```
+Some things to know:
 
-   The first time, Tailscale may ask you to turn on HTTPS for your network and print a link to do it. Afterwards it prints the address: `https://`, your computer's name, then your Tailscale network's name.
+- **Your computer's Tailscale name becomes public.** Every HTTPS address goes on a public list of certificates, and this one contains the name, such as `garden-laptop.your-network.ts.net`. Nobody can open Homebase with it, but if the name gives away something private, rename the computer in Tailscale before you turn this on.
+- **It's separate from the Wi-Fi switch.** It works even with **Use Homebase on your phone and other devices** turned off, if you'd rather nothing on your Wi-Fi could reach Homebase.
+- **It leaves your other Tailscale addresses alone.** If something else on the computer already uses the usual port, Homebase's address ends in `:8443`.
+- **On Linux**, Tailscale may first need to let your account change its settings. If so, Homebase shows the command to run once.
+- **It stays set up when Homebase closes**, so the address works again next time. Turn it off before you uninstall Homebase, or run `tailscale serve reset` afterwards, which clears every address Tailscale serves from that computer.
+- Settings also lists the computer's plain Tailscale address (one starting with `100.`) while sharing is on. That works from anywhere too, but without HTTPS, with the limits above.
 
-4. Open that address on your phone and sign in. In Safari, **Share › Add to Home Screen** now installs Homebase as an app that works offline.
-
-`tailscale serve` reaches Homebase on the computer itself, so it works even with **Use Homebase on your phone and other devices** turned off again, if you'd rather nothing on your Wi-Fi could reach it. Settings also lists the computer's Tailscale address (one starting with `100.`) while sharing is on; that works from anywhere too, but it's plain http, with the limits above. To stop serving, run `tailscale serve reset`.
+If Tailscale is installed somewhere unusual, set `HOMEBASE_TAILSCALE` to the full path of its command. To set the address up by hand, or for a server, run `tailscale serve --bg 41100` with the port Homebase uses.
 
 ## Your own domain or a small server (optional, paid)
 

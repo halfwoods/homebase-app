@@ -66,8 +66,8 @@ describe("settings", () => {
     const dir = mkdtempSync(join(tmpdir(), "homebase-settings-"));
     try {
       const path = join(dir, "nested", "settings.json");
-      saveSettings(path, { backupFolder: "/backups", port: 41100, sharing: false });
-      expect(updateSettings(path, { sharing: true })).toEqual({ backupFolder: "/backups", port: 41100, sharing: true });
+      saveSettings(path, { backupFolder: "/backups", port: 41100, sharing: false, formerPorts: [] });
+      expect(updateSettings(path, { sharing: true })).toEqual({ backupFolder: "/backups", port: 41100, sharing: true, formerPorts: [] });
       expect(loadSettings(path).sharing).toBe(true);
       expect(() => updateSettings(path, { port: 22 })).toThrow(RangeError);
       expect(loadSettings(path).port).toBe(41100);

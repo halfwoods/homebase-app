@@ -234,6 +234,15 @@ export interface SharingChange extends SharingStatus {
   restarting: boolean;
 }
 
+export interface RemoteStatus {
+  state: "missing" | "stopped" | "ready" | "on";
+  name: string | null;
+  url: string | null;
+  // Opened to the whole internet by its owner, with Tailscale Funnel.
+  public: boolean;
+  phoneSeen: boolean;
+}
+
 export interface Revision {
   id: number;
   title: string;
@@ -358,7 +367,7 @@ export const api = {
   session: () => request<Session>("/hb/api/session"),
   appInfo: () => request<AppInfo>("/hb/api/app"),
   welcome: () => request<{ show: boolean }>("/hb/api/welcome"),
-  finishWelcome: () => request<{ show: boolean }>("/hb/api/welcome", send("POST")),
+  finishWelcome: () => request<{ show: boolean; starterId: string | null }>("/hb/api/welcome", send("POST")),
   importStatus: () => request<ImportStatus>("/hb/api/import"),
   startImport: (input: { cachePath?: string | null; token?: string | null }) => request<ImportStatus>("/hb/api/import", send("POST", input)),
   backups: () => request<BackupStatus>("/hb/api/backups"),
@@ -366,6 +375,9 @@ export const api = {
   setBackupFolder: (folder: string | null) => request<BackupStatus>("/hb/api/backups/folder", send("PUT", { folder })),
   restoreBackup: (name: string) => request<{ ok: boolean }>("/hb/api/backups/restore", send("POST", { name, confirm: "restore" })),
   sharing: () => request<SharingStatus>("/hb/api/sharing"),
+  remote: () => request<RemoteStatus>("/hb/api/remote"),
+  // When Tailscale needs its owner's permission first, allowUrl is where to give it.
+  setRemote: (enabled: boolean) => request<RemoteStatus & { allowUrl: string | null }>("/hb/api/remote", send("PUT", { enabled })),
   setSharing: (enabled: boolean, password?: string, port?: number) =>
     request<SharingChange>("/hb/api/sharing", send("PUT", { enabled, ...(password === undefined ? {} : { password }), ...(port === undefined ? {} : { port }) })),
   setup: (email: string, password: string) => request("/hb/api/setup", send("POST", { email, password })),

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, type ImportStatus } from "./api";
 import { desktop } from "./desktop";
+import { PhoneSetup } from "./Devices";
 
 const POLL_MS = 1000;
 const INTEGRATIONS_URL = "https://www.notion.so/profile/integrations";
@@ -171,14 +172,29 @@ export function ImportNotion({ onFinished, finishLabel }: { onFinished: () => vo
   );
 }
 
-// Shown once, on a new workspace: start fresh or bring things over from Notion.
-export function Welcome({ onDone }: { onDone: () => void }) {
+// Shown once, on a new workspace: start fresh or bring things over from Notion. In the desktop app's own window
+// (`local`), it then offers to set up a phone.
+export function Welcome({ local, onDone }: { local: boolean; onDone: (starterId: string | null) => void }) {
   const [importing, setImporting] = useState(false);
+  const [finished, setFinished] = useState<{ starterId: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const finish = () => {
-    api.finishWelcome().then(onDone, (failure: Error) => setError(failure.message));
+    api.finishWelcome().then(
+      ({ starterId }) => (local ? setFinished({ starterId }) : onDone(starterId)),
+      (failure: Error) => setError(failure.message),
+    );
   };
+
+  if (finished) {
+    return (
+      <main className="welcome">
+        <div className="welcome-card">
+          <PhoneSetup onDone={() => onDone(finished.starterId)} />
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="welcome">
