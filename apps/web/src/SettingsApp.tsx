@@ -442,6 +442,34 @@ function Updates() {
   );
 }
 
+function About() {
+  const [licences, setLicences] = useState<string | null>(null);
+  const [problem, setProblem] = useState(false);
+  const show = () => {
+    setProblem(false);
+    fetch("/third-party-licences.txt")
+      .then((response) => (response.ok ? response.text() : Promise.reject(new Error())))
+      .then(setLicences)
+      .catch(() => setProblem(true));
+  };
+  return (
+    <section className="home-section" aria-label="About">
+      <h2>About</h2>
+      <p className="settings-note">Homebase is free software from Halfwoods, under the GNU General Public License, version 3 or later. It's built with other people's open-source software.</p>
+      {licences === null ? (
+        <button type="button" className="secondary" onClick={show}>
+          Show open-source licences
+        </button>
+      ) : (
+        <pre className="settings-licences" tabIndex={0} aria-label="Open-source licences">
+          {licences}
+        </pre>
+      )}
+      {problem && <p className="auth-error">Couldn't load the licences.</p>}
+    </section>
+  );
+}
+
 // The parts of Settings about this install rather than the notes in it.
 export function AppSettings({ onError }: { onError: (message: string) => void }) {
   return (
@@ -450,6 +478,7 @@ export function AppSettings({ onError }: { onError: (message: string) => void })
       <Backups onError={onError} />
       <ImportSection />
       <Updates />
+      <About />
     </>
   );
 }

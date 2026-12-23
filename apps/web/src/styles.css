@@ -3733,6 +3733,17 @@ button.danger:disabled {
   margin: 16px 0 4px;
 }
 
+.settings-licences {
+  max-height: 20rem;
+  margin: 0;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+}
+
 .settings-facts {
   display: grid;
   grid-template-columns: max-content 1fr;

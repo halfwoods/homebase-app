@@ -11,7 +11,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --filter ./apps/server --filter ./apps/web
-COPY homebase.config.json tsconfig.base.json ./
+COPY LICENSE homebase.config.json tsconfig.base.json ./
+COPY scripts scripts
 COPY apps/server apps/server
 COPY apps/web apps/web
 RUN pnpm build

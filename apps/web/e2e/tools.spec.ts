@@ -250,6 +250,13 @@ test("the app is sent compressed and cached, with an icon and a manifest for sho
   }
 });
 
+test("Settings shows the licences of the open-source software inside", async ({ page }) => {
+  await page.goto("/settings");
+  const about = page.getByRole("region", { name: "About" });
+  await about.getByRole("button", { name: "Show open-source licences" }).click();
+  await expect(about.getByLabel("Open-source licences")).toContainText("prosemirror-model");
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

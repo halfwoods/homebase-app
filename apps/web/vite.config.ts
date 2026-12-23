@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { thirdPartyLicences } from "../../scripts/third-party-licences.mjs";
 
 function filesIn(dir: string): string[] {
   if (!existsSync(dir)) return [];
@@ -45,6 +46,7 @@ export default defineConfig(({ command }) => {
         apply: "build",
         generateBundle() {
           this.emitFile({ type: "asset", fileName: "build-id.txt", source: buildId });
+          this.emitFile({ type: "asset", fileName: "third-party-licences.txt", source: thirdPartyLicences(join(import.meta.dirname, "..", "..")) });
         },
         closeBundle() {
           compressBuild("dist");
