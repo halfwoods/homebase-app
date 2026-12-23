@@ -102,6 +102,9 @@ describe("the desktop app's server", () => {
 
     const wanted = await freePort();
     await sharing({ enabled: false, port: wanted });
+    // Settings asks again before the port has moved, which mustn't pass for the move being settled.
+    await host!.current().app.inject({ url: "/hb/api/remote", headers: local });
+    expect(loadSettings(join(root, "settings.json")).formerPorts).toHaveLength(1);
     await until(() => proxy === `http://127.0.0.1:${wanted}`, "the address to follow the port");
     await until(() => loadSettings(join(root, "settings.json")).formerPorts.length === 0, "the move to be settled");
 

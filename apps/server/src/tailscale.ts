@@ -62,7 +62,7 @@ export function tailscaleCommand(platform: NodeJS.Platform = process.platform, e
 }
 
 interface ServeConfig {
-  TCP?: Record<string, unknown>;
+  TCP?: Record<string, { HTTPS?: boolean }>;
   Web?: Record<string, { Handlers?: Record<string, { Proxy?: string }> }>;
   // Addresses opened to the whole internet with Tailscale Funnel, which otherwise look just like private ones.
   AllowFunnel?: Record<string, boolean>;
@@ -85,12 +85,15 @@ function parse<T>(result: CommandResult): T | null {
 
 const addressOf = (name: string, httpsPort: number) => `https://${name}${httpsPort === 443 ? "" : `:${httpsPort}`}`;
 
-// The HTTPS ports that lead to one of these ports on this computer.
+// The HTTPS ports that lead to one of these ports on this computer, including any set up by hand.
 const servedOn = (config: ServeConfig, name: string, ports: number[]): number[] =>
-  HTTPS_PORTS.filter((httpsPort) => {
-    const proxy = config.Web?.[`${name}:${httpsPort}`]?.Handlers?.["/"]?.Proxy;
-    return ports.some((port) => proxy === `http://127.0.0.1:${port}` || proxy === `http://localhost:${port}`);
-  });
+  Object.keys(config.TCP ?? {})
+    .map(Number)
+    .filter((httpsPort) => {
+      const proxy = config.Web?.[`${name}:${httpsPort}`]?.Handlers?.["/"]?.Proxy;
+      return config.TCP?.[httpsPort]?.HTTPS === true && ports.some((port) => proxy === `http://127.0.0.1:${port}` || proxy === `http://localhost:${port}`);
+    })
+    .sort((a, b) => a - b);
 
 const inUse = (config: ServeConfig, httpsPort: number): boolean =>
   config.TCP?.[httpsPort] !== undefined ||
@@ -122,9 +125,11 @@ export function createRemote({ port, former, run }: { port: () => number; former
     const stale = servedOn(config, name, former().filter((old) => old !== port()));
     const ours = [...current, ...stale];
     // One left on a former port still counts as on, so it can be turned off.
-    const [httpsPort] = ours;
+    // With several, one open to the whole internet is the one to say something about.
+    const open = ours.find((candidate) => config.AllowFunnel?.[`${name}:${candidate}`] === true);
+    const httpsPort = open ?? ours[0];
     if (httpsPort === undefined) return { status: { state: "ready", name, url: null, public: false, phoneSeen }, config, stale, ours };
-    return { status: { state: "on", name, url: addressOf(name, httpsPort), public: config.AllowFunnel?.[`${name}:${httpsPort}`] === true, phoneSeen }, config, stale, ours };
+    return { status: { state: "on", name, url: addressOf(name, httpsPort), public: open !== undefined, phoneSeen }, config, stale, ours };
   }
 
   function failed(output: string): ServiceError {

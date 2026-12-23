@@ -22,7 +22,11 @@ function pretend({ status = RUNNING as object, config = {} as object, former = [
     changes.push(args.join(" "));
     if (change) return change;
     const httpsPort = Number(/--https=(\d+)/.exec(args.join(" "))![1]);
-    current = args.at(-1) === "off" ? {} : { ...current, ...served(httpsPort, `http://127.0.0.1:${args.at(-1)}`) };
+    const { TCP = {}, Web = {}, ...rest } = current as Partial<ReturnType<typeof served>>;
+    const { [httpsPort]: _tcp, ...otherTcp } = TCP;
+    const { [`${NAME}:${httpsPort}`]: _web, ...otherWeb } = Web;
+    const added = args.at(-1) === "off" ? null : served(httpsPort, `http://127.0.0.1:${args.at(-1)}`);
+    current = { ...rest, TCP: { ...otherTcp, ...added?.TCP }, Web: { ...otherWeb, ...added?.Web } };
     return said("Serve started and running in the background.");
   };
   return { remote: createRemote({ port: () => PORT, former: () => former, run }), changes };
@@ -82,6 +86,12 @@ describe("an address from anywhere, through Tailscale", () => {
   it("says when an address is open to the whole internet", async () => {
     const funnel = pretend({ config: { ...served(443, `http://127.0.0.1:${PORT}`), AllowFunnel: { [`${NAME}:443`]: true } } });
     expect(await funnel.remote.status()).toMatchObject({ state: "on", public: true });
+    // Also when it's a second address, on a port Homebase wouldn't have picked, and turning off closes both.
+    const [usual, byHand] = [served(443, `http://127.0.0.1:${PORT}`), served(10000, `http://localhost:${PORT}`)];
+    const second = pretend({ config: { TCP: { ...usual.TCP, ...byHand.TCP }, Web: { ...usual.Web, ...byHand.Web }, AllowFunnel: { [`${NAME}:10000`]: true } } });
+    expect(await second.remote.status()).toMatchObject({ state: "on", public: true, url: `https://${NAME}:10000` });
+    expect(await second.remote.set(false)).toMatchObject({ state: "ready", public: false });
+    expect(second.changes).toEqual(["serve --https=443 --set-path=/ off", "serve --https=10000 --set-path=/ off"]);
   });
 
   it("passes on Tailscale's page for allowing HTTPS, and no other link", async () => {

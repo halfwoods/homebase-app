@@ -125,7 +125,8 @@ export async function startHost(options: HostOptions) {
   async function followPort(): Promise<void> {
     clearTimeout(followTimer);
     const checked = settings.formerPorts;
-    if (checked.length === 0) return;
+    // Between saving a new port and opening on it, the old one still looks current. Opening on the new one runs this again.
+    if (checked.length === 0 || settings.port !== port) return;
     const to = port;
     try {
       // A move while this ran adds to the list and queues another go, so only a settled answer clears it.
