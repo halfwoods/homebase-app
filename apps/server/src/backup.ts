@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import Database from "better-sqlite3";
@@ -283,6 +283,8 @@ function stageDatabase(snapshotPath: string, dataDir: string, previousPath: stri
   const staged = join(staging, DB_FILE);
   try {
     copyAtomic(join(snapshotPath, DB_FILE), staged);
+    // A copy takes the original's permissions, and an older backup may be readable by everyone on the computer.
+    chmodSync(staged, 0o600);
     checkDatabase(staged);
     const db = openDb(staging);
     try {

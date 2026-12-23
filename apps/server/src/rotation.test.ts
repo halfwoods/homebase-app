@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -155,9 +155,11 @@ describe("backup folders", () => {
     fresh.close();
     const empty = join(root, "empty-folder");
 
+    chmodSync(join(listBackups(dest)[0]!.path, "homebase.db"), 0o644);
     restoreInPlace(listBackups(dest)[0]!.path, moved, day(1));
     restoreBackup(listBackups(dest)[0]!.path, empty);
     for (const folder of [moved, empty]) {
+      if (process.platform !== "win32") expect(statSync(join(folder, "homebase.db")).mode & 0o077).toBe(0);
       expect(readdirSync(folder).filter((name) => name.startsWith(".backup-"))).toEqual([]);
       const db = openDb(folder);
       expect(sessionUser(db, session)).toBeNull();
